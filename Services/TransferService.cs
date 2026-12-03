@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Steam;
 using UniqueItemTransferPlugin.Models;
@@ -12,6 +13,9 @@ public sealed class TransferService {
 	private const string WlListCommand = "uniqwlist";
 	private const string WlRemoveCommand = "uniqwlremove";
 	private const string WlClearCommand = "uniqwlclear";
+	private const string AliasAddCommand = "uniqaliasadd";
+	private const string AliasListCommand = "uniqaliaslist";
+	private const string AliasRemoveCommand = "uniqaliasremove";
 	private const int WlListPageSize = 20;
 	private static readonly TimeSpan InventorySessionTimeout = TimeSpan.FromMinutes(5);
 	private static readonly object WlConsoleBrowseLock = new();
@@ -23,12 +27,14 @@ public sealed class TransferService {
 	private readonly ConcurrentDictionary<ulong, InventoryWhitelistSession> inventoryWhitelistSessions = new();
 	private readonly ConcurrentDictionary<ulong, int> wlListPageState = new();
 	private readonly WhitelistService whitelistService;
+	private readonly CommandAliasService aliasService;
 
 	private TransferService() {
 		string? pluginDirectory = Path.GetDirectoryName(typeof(UniqueItemTransferPlugin).Assembly.Location);
 		pluginDirectory = string.IsNullOrEmpty(pluginDirectory) ? AppContext.BaseDirectory : pluginDirectory;
 		Directory.CreateDirectory(pluginDirectory);
 		whitelistService = new WhitelistService(Path.Combine(pluginDirectory, "item-whitelist.json"));
+		aliasService = new CommandAliasService(Path.Combine(pluginDirectory, "command-aliases.json"), IsTargetCommand, IsKnownCommand);
 	}
 
 	public async Task<string?> OnBotCommandAsync(Bot bot, EBotUserAccess access, string[] args, ulong steamID) {
@@ -42,6 +48,21 @@ public sealed class TransferService {
 
 		string command = args[0].ToLowerInvariant();
 
+		if (!IsKnownCommand(command)) {
+			try {
+				string[]? expanded = aliasService.Expand(args);
+				if (expanded == null) {
+					return null;
+				}
+
+				args = expanded;
+				command = args[0].ToLowerInvariant();
+			} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) {
+				ASF.ArchiLogger.LogGenericWarningException(exception);
+				return null;
+			}
+		}
+
 		if (IsKnownCommand(command) && IsHelpRequest(args)) {
 			return bot.Commands.FormatBotResponse(BuildHelpMessage());
 		}
@@ -52,6 +73,7 @@ public sealed class TransferService {
 			WlListCommand => await HandleWlListAsync(bot, access, args, steamID).ConfigureAwait(false),
 			WlRemoveCommand => HandleWlRemove(bot, access, args),
 			WlClearCommand => HandleWlClear(bot, access, args),
+			AliasAddCommand or AliasListCommand or AliasRemoveCommand => HandleAliasCommand(bot, access, command, args),
 			MaxedTransferService.MaxedTransferCommand => await MaxedTransferService.Instance.HandleMaxedTransferAsync(bot, access, args).ConfigureAwait(false),
 			_ => null
 		};
@@ -162,7 +184,57 @@ public sealed class TransferService {
 		return requestingBot.Commands.FormatBotResponse($"Transfer {request.TransferId} completed successfully: {request.TotalItemCount} items in {completedBatchCount} batch(es). Trade offers: {(tradeOfferIds.Count > 0 ? string.Join(", ", tradeOfferIds) : "created without retrievable IDs")}{BuildMobileApprovalSummarySuffix(mobileApprovalOfferIds)}{BuildWhitelistSummarySuffix(request)}");
 	}
 
-	private static bool IsKnownCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
+	private static bool IsTargetCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
+
+	private static bool IsKnownCommand(string command) => IsTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand;
+
+	private string? HandleAliasCommand(Bot bot, EBotUserAccess access, string command, string[] args) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? bot.Commands.FormatBotResponse($"Access denied. {command} requires Master access.") : null;
+		}
+
+		try {
+			switch (command) {
+				case AliasAddCommand:
+					if (args.Length < 3) {
+						return bot.Commands.FormatBotResponse($"Usage: {AliasAddCommand} <alias> <plugin-command> [arguments]");
+					}
+
+					string name = args[1];
+					if (!CommandAliasService.IsValidName(name) || IsKnownCommand(name.ToLowerInvariant())) {
+						return bot.Commands.FormatBotResponse("Alias names must contain only ASCII letters, digits, or underscores and cannot be plugin command names.");
+					}
+
+					if (!IsTargetCommand(args[2].ToLowerInvariant())) {
+						return bot.Commands.FormatBotResponse("Alias targets must be plugin transfer or whitelist commands, not other aliases.");
+					}
+
+					return bot.Commands.FormatBotResponse(aliasService.Add(name, args[2..])
+						? $"Alias '{name}' created."
+						: $"Alias '{name}' already exists. Remove it before creating a replacement.");
+				case AliasListCommand:
+					if (args.Length != 1) {
+						return bot.Commands.FormatBotResponse($"Usage: {AliasListCommand}");
+					}
+
+					Dictionary<string, string[]> aliases = aliasService.List();
+					return bot.Commands.FormatBotResponse(aliases.Count == 0
+						? "No command aliases configured."
+						: "Command aliases:\n" + string.Join("\n", aliases.OrderBy(static alias => alias.Key, StringComparer.OrdinalIgnoreCase).Select(static alias => $"  {alias.Key} = {string.Join(" ", alias.Value)}")));
+				default:
+					if (args.Length != 2) {
+						return bot.Commands.FormatBotResponse($"Usage: {AliasRemoveCommand} <alias>");
+					}
+
+					return bot.Commands.FormatBotResponse(aliasService.Remove(args[1])
+						? $"Alias '{args[1]}' removed."
+						: $"Alias '{args[1]}' not found.");
+			}
+		} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException) {
+			ASF.ArchiLogger.LogGenericWarningException(exception);
+			return bot.Commands.FormatBotResponse($"Failed to manage command aliases: {exception.Message}");
+		}
+	}
 
 	private static bool IsHelpRequest(IReadOnlyList<string> args) {
 		for (int i = 1; i < args.Count; i++) {
@@ -186,6 +258,12 @@ public sealed class TransferService {
 			.AppendLine("    --force: transfer all eligible items, skipping destination duplicate check.")
 			.AppendLine($"  {MaxedTransferService.MaxedTransferCommand} [BotA] BotB")
 			.AppendLine("    Sends non-foil trading cards from level 5 (maxed) badges of BotA (default: this bot) to BotB in one trade offer. ASF bots only.")
+			.AppendLine()
+			.AppendLine("Command aliases (Master only):")
+			.AppendLine($"  {AliasAddCommand} <alias> <plugin-command> [arguments]")
+			.AppendLine("    Create a shortcut; arguments supplied when running it are appended.")
+			.AppendLine($"  {AliasListCommand}")
+			.AppendLine($"  {AliasRemoveCommand} <alias>")
 			.AppendLine()
 			.AppendLine("Whitelist Manager:")
 			.AppendLine($"  {WlAddCommand} <botname> [modes]")

@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
     <Reference Include="ArchiSteamFarm">
       <HintPath>lib/ArchiSteamFarm.dll</HintPath>
       <Private>false</Private>
