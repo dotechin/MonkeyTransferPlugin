@@ -31,7 +31,7 @@ public sealed class TransferService {
 		whitelistService = new WhitelistService(Path.Combine(pluginDirectory, "item-whitelist.json"));
 	}
 
-	public async Task<string?> OnBotCommandAsync(Bot bot, EAccess access, string[] args, ulong steamID) {
+	public async Task<string?> OnBotCommandAsync(Bot bot, EBotUserAccess access, string[] args, ulong steamID) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		if (args.Length == 0) {
@@ -57,9 +57,9 @@ public sealed class TransferService {
 		};
 	}
 
-	private async Task<string?> HandleUniqueTransferAsync(Bot requestingBot, EAccess access, IReadOnlyList<string> args) {
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {UniqueCommand} requires Master access.") : null;
+	private async Task<string?> HandleUniqueTransferAsync(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {UniqueCommand} requires Master access.") : null;
 		}
 
 		if (args.Count < 3) {
@@ -259,9 +259,9 @@ public sealed class TransferService {
 		? string.Empty
 		: $" | mobileApprovalRequired={string.Join(", ", mobileApprovalOfferIds)}";
 
-	private async Task<string?> HandleWlAddAsync(Bot requestingBot, EAccess access, IReadOnlyList<string> args) {
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlAddCommand} requires Master access.") : null;
+	private async Task<string?> HandleWlAddAsync(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlAddCommand} requires Master access.") : null;
 		}
 
 		if (args.Count < 2) {
@@ -294,9 +294,9 @@ public sealed class TransferService {
 		}
 	}
 
-	private async Task<string?> HandleWlListAsync(Bot requestingBot, EAccess access, IReadOnlyList<string> args, ulong steamID) {
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlListCommand} requires Master access.") : null;
+	private async Task<string?> HandleWlListAsync(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args, ulong steamID) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlListCommand} requires Master access.") : null;
 		}
 
 		if (args.Count >= 2 && args[1].Equals("inventory", StringComparison.OrdinalIgnoreCase)) {
@@ -891,9 +891,9 @@ public sealed class TransferService {
 		}
 	}
 
-	private string? HandleWlRemove(Bot requestingBot, EAccess access, IReadOnlyList<string> args) {
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlRemoveCommand} requires Master access.") : null;
+	private string? HandleWlRemove(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlRemoveCommand} requires Master access.") : null;
 		}
 
 		if (args.Count < 2) {
@@ -922,9 +922,9 @@ public sealed class TransferService {
 			: requestingBot.Commands.FormatBotResponse($"No whitelist entry found with ClassID {value}.");
 	}
 
-	private string? HandleWlClear(Bot requestingBot, EAccess access, IReadOnlyList<string> args) {
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlClearCommand} requires Master access.") : null;
+	private string? HandleWlClear(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {WlClearCommand} requires Master access.") : null;
 		}
 
 		bool confirmed = args.Any(static arg => arg.Equals("--confirm", StringComparison.OrdinalIgnoreCase));

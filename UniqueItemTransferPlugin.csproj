@@ -1,19 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
     <AssemblyName>UniqueItemTransferPlugin</AssemblyName>
     <RootNamespace>UniqueItemTransferPlugin</RootNamespace>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
     <Authors>dotechin</Authors>
     <Description>ASF plugin for transferring only unique Steam Community items between bots.</Description>
     <PackageId>UniqueItemTransferPlugin</PackageId>
     <RepositoryUrl>https://github.com/dotechin/UniqueItemTransferPlugin</RepositoryUrl>
-    <AsfVersion>6.3.8.4</AsfVersion>
+    <AsfVersion>7.0.0.11</AsfVersion>
   </PropertyGroup>
 
   <ItemGroup>
