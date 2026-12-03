@@ -14,12 +14,30 @@ UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Ste
   - `boosters (bps)`
 - Splits large transfers into safe batches of **256** items per trade
 - Supports a manual whitelist of items that should never be considered for transfer
+- Supports persistent shortcuts for plugin commands and their arguments
 - `maxedtransfer` moves spare non-foil trading cards from maxed (level 5) badges to another bot
 - Logs inventory and transfer failures through ASF logging
 
 ## Commands
 
 Run any plugin command with `--help` to print the full command list with short descriptions.
+
+### Command aliases
+
+Create, list, and remove aliases with **Master** access:
+
+```text
+uniqaliasadd deposit unique MAIN DEPOSIT cards
+deposit --force
+uniqaliaslist
+uniqaliasremove deposit
+```
+
+`deposit --force` runs `unique MAIN DEPOSIT cards --force`. Arguments supplied when invoking an alias are appended to its saved arguments. Aliases can target any transfer or whitelist command, but not another alias or an alias-management command. Target commands retain their normal access checks.
+
+Names are case-insensitive and may contain only ASCII letters, digits, and underscores. Plugin command names are reserved; avoid names used by ASF or other plugins, which may handle a command before this plugin sees it. Existing aliases must be removed before replacing them.
+
+Aliases are stored in `command-aliases.json` next to the plugin DLL and persist across restarts. If the file is invalid or unreadable, alias management reports an error and alias lookup logs a warning; correct the file rather than overwriting it.
 
 ### `unique <bot1> <bot2> [modes] [--force]`
 
@@ -186,6 +204,8 @@ Requires the .NET 11 SDK. This version of the plugin is compatible with ASF 7 an
 dotnet restore
 dotnet build -c Release
 ```
+
+Run the focused alias tests with `dotnet run --project Tests/CommandAliases.Tests.csproj -c Release`.
 
 ## Notes
 
