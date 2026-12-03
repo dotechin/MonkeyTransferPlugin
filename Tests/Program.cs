@@ -1,11 +1,13 @@
 using System.Text.Json;
+using ArchiSteamFarm.Steam;
 using UniqueItemTransferPlugin.Services;
 
 string directory = Path.Combine(Path.GetTempPath(), $"unique-alias-tests-{Guid.NewGuid():N}");
 Directory.CreateDirectory(directory);
 string path = Path.Combine(directory, "aliases.json");
-bool IsTarget(string command) => command is "unique" or "uniqwlist";
-bool IsReserved(string command) => IsTarget(command) || command == "uniqaliasadd";
+bool IsPluginTarget(string command) => command is "unique" or "uniqwlist";
+bool IsTarget(string command) => IsPluginTarget(command) || CommandAliasService.IsAsfCommand(command);
+bool IsReserved(string command) => IsPluginTarget(command) || command == "uniqaliasadd";
 CommandAliasService service = new(path, IsTarget, IsReserved);
 
 try {
@@ -24,6 +26,33 @@ try {
 	Expect<ArgumentException>(() => service.Add("bad-name", ["unique"]));
 	Expect<ArgumentException>(() => service.Add("loop", ["loop"]));
 	Expect<ArgumentException>(() => service.Add("bad", ["unique", ""]));
+	Expect<ArgumentException>(() => service.Add("STATUS", ["unique"]));
+	Check(service.Add("farmstatus", ["StAtUs", "MAIN"]), "ASF command should be a valid target.");
+	Check(service.Add("advanced", ["transfer^"]), "ASF command variants should be valid targets.");
+	Check(service.Expand(["farmstatus", "OTHER"])!.SequenceEqual(["StAtUs", "MAIN", "OTHER"]), "ASF arguments should be appended.");
+	Check(reloaded.Expand(["advanced", "MAIN", "DEST"])!.SequenceEqual(["transfer^", "MAIN", "DEST"]), "ASF aliases should persist.");
+	using CancellationTokenSource cancellation = new();
+	string? result = await CommandAliasService.DispatchAsfAsync(service.Expand(["farmstatus", "OTHER"])!, EBotUserAccess.Master, 123, cancellation.Token,
+		async (access, message, steamID, token) => {
+			Check(CommandAliasService.IsAsfDispatchActive, "ASF fallback must not recursively dispatch an alias.");
+			Check(access == EBotUserAccess.Master && steamID == 123 && token == cancellation.Token, "Caller context must be preserved.");
+			Check(message == "StAtUs MAIN OTHER", "Expanded command must reach ASF.");
+			await Task.Yield();
+			Check(CommandAliasService.IsAsfDispatchActive, "Recursion guard must survive asynchronous execution.");
+			return "ASF response";
+		});
+	Check(result == "ASF response" && !CommandAliasService.IsAsfDispatchActive, "ASF response and recursion guard must be restored.");
+	try {
+		await CommandAliasService.DispatchAsfAsync(["status"], EBotUserAccess.None, 0, CancellationToken.None,
+			static (_, _, _, _) => throw new InvalidOperationException("Dispatch failed."));
+		throw new InvalidOperationException("Expected dispatch failure.");
+	} catch (InvalidOperationException exception) when (exception.Message == "Dispatch failed.") {
+		Check(!CommandAliasService.IsAsfDispatchActive, "Recursion guard must be restored after failure.");
+	}
+
+	File.WriteAllText(path, "{\"STATUS\":[\"unique\"]}");
+	Check(service.List().ContainsKey("status"), "Existing aliases that collide with ASF commands must remain manageable.");
+	Check(service.Remove("status"), "Existing colliding aliases must be removable.");
 	Check(service.Add("spaces", ["unique", "Bot Name"]), "Arguments may contain spaces.");
 	Check(service.Expand(["spaces"])!.SequenceEqual(["unique", "Bot Name"]), "Arguments should be preserved as tokens.");
 	File.WriteAllText(path, "{\"Bad\":[\"unique\"],\"bad\":[\"unique\"]}");

@@ -37,10 +37,10 @@ public sealed class TransferService {
 		aliasService = new CommandAliasService(Path.Combine(pluginDirectory, "command-aliases.json"), IsTargetCommand, IsKnownCommand);
 	}
 
-	public async Task<string?> OnBotCommandAsync(Bot bot, EBotUserAccess access, string[] args, ulong steamID) {
+	public async Task<string?> OnBotCommandAsync(Bot bot, EBotUserAccess access, string[] args, ulong steamID, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
-		if (args.Length == 0) {
+		if ((args.Length == 0) || CommandAliasService.IsAsfDispatchActive) {
 			return null;
 		}
 
@@ -60,6 +60,10 @@ public sealed class TransferService {
 			} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException) {
 				ASF.ArchiLogger.LogGenericWarningException(exception);
 				return null;
+			}
+
+			if (CommandAliasService.IsAsfCommand(command)) {
+				return await CommandAliasService.DispatchAsfAsync(args, access, steamID, cancellationToken, bot.Commands.Response).ConfigureAwait(false);
 			}
 		}
 
@@ -184,9 +188,11 @@ public sealed class TransferService {
 		return requestingBot.Commands.FormatBotResponse($"Transfer {request.TransferId} completed successfully: {request.TotalItemCount} items in {completedBatchCount} batch(es). Trade offers: {(tradeOfferIds.Count > 0 ? string.Join(", ", tradeOfferIds) : "created without retrievable IDs")}{BuildMobileApprovalSummarySuffix(mobileApprovalOfferIds)}{BuildWhitelistSummarySuffix(request)}");
 	}
 
-	private static bool IsTargetCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
+	private static bool IsPluginTargetCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
 
-	private static bool IsKnownCommand(string command) => IsTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand;
+	private static bool IsTargetCommand(string command) => IsPluginTargetCommand(command) || CommandAliasService.IsAsfCommand(command);
+
+	private static bool IsKnownCommand(string command) => IsPluginTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand;
 
 	private string? HandleAliasCommand(Bot bot, EBotUserAccess access, string command, string[] args) {
 		if (access < EBotUserAccess.Master) {
@@ -197,16 +203,16 @@ public sealed class TransferService {
 			switch (command) {
 				case AliasAddCommand:
 					if (args.Length < 3) {
-						return bot.Commands.FormatBotResponse($"Usage: {AliasAddCommand} <alias> <plugin-command> [arguments]");
+						return bot.Commands.FormatBotResponse($"Usage: {AliasAddCommand} <alias> <command> [arguments]");
 					}
 
 					string name = args[1];
-					if (!CommandAliasService.IsValidName(name) || IsKnownCommand(name.ToLowerInvariant())) {
-						return bot.Commands.FormatBotResponse("Alias names must contain only ASCII letters, digits, or underscores and cannot be plugin command names.");
+					if (!CommandAliasService.IsValidName(name) || IsKnownCommand(name.ToLowerInvariant()) || CommandAliasService.IsAsfCommand(name)) {
+						return bot.Commands.FormatBotResponse("Alias names must contain only ASCII letters, digits, or underscores and cannot be ASF or plugin command names.");
 					}
 
 					if (!IsTargetCommand(args[2].ToLowerInvariant())) {
-						return bot.Commands.FormatBotResponse("Alias targets must be plugin transfer or whitelist commands, not other aliases.");
+						return bot.Commands.FormatBotResponse("Alias targets must be ASF or plugin transfer or whitelist commands, not other aliases.");
 					}
 
 					return bot.Commands.FormatBotResponse(aliasService.Add(name, args[2..])
@@ -260,7 +266,7 @@ public sealed class TransferService {
 			.AppendLine("    Sends non-foil trading cards from level 5 (maxed) badges of BotA (default: this bot) to BotB in one trade offer. ASF bots only.")
 			.AppendLine()
 			.AppendLine("Command aliases (Master only):")
-			.AppendLine($"  {AliasAddCommand} <alias> <plugin-command> [arguments]")
+			.AppendLine($"  {AliasAddCommand} <alias> <ASF or plugin command> [arguments]")
 			.AppendLine("    Create a shortcut; arguments supplied when running it are appended.")
 			.AppendLine($"  {AliasListCommand}")
 			.AppendLine($"  {AliasRemoveCommand} <alias>")

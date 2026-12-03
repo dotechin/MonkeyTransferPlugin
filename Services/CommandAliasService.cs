@@ -1,8 +1,21 @@
 using System.Text.Json;
+using ArchiSteamFarm.Steam;
 
 namespace UniqueItemTransferPlugin.Services;
 
 internal sealed class CommandAliasService {
+	// ASF 7.0.0.11 built-in command names; unknown commands are sent to plugins by ASF.
+	private static readonly HashSet<string> AsfCommands = new(StringComparer.OrdinalIgnoreCase) {
+		"2FA", "2FANO", "2FAOK", "ADDLICENCE", "ADDLICENSE", "AL", "ALA", "BALANCE", "BGR", "BGRCLEAR",
+		"ENCRYPT", "EXIT", "FARM", "FB", "FBADD", "FBRM", "FQ", "FQADD", "FQRM", "HASH", "HELP",
+		"INPUT", "INVENTORY", "LEVEL", "LOOT", "LOOT%", "LOOT&", "LOOT@", "LOOT^", "MAB", "MABADD",
+		"MABRM", "NICKNAME", "OA", "OWNS", "PAUSE", "PAUSE&", "PAUSE~", "PLAY", "POINTS", "PRIVACY",
+		"R", "REDEEM", "REDEEMPOINTS", "REDEEM^", "RESET", "RESTART", "RESUME", "RL", "RMLICENCE",
+		"RMLICENSE", "RP", "R^", "SA", "START", "STATS", "STATUS", "STOP", "TB", "TBADD", "TBRM",
+		"TRANSFER", "TRANSFER%", "TRANSFER&", "TRANSFER@", "TRANSFER^", "UNPACK", "UPDATE", "UPDATEPLUGINS", "VERSION"
+	};
+	// ASF can call plugins again when a built-in command has an unsupported argument count.
+	private static readonly AsyncLocal<bool> AsfDispatchActive = new();
 	private readonly string path;
 	private readonly Func<string, bool> isTargetCommand;
 	private readonly Func<string, bool> isReservedCommand;
@@ -17,6 +30,21 @@ internal sealed class CommandAliasService {
 	internal static bool IsValidName(string name) =>
 		!string.IsNullOrEmpty(name) && name.All(static character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
+	internal static bool IsAsfCommand(string command) => AsfCommands.Contains(command);
+
+	internal static bool IsAsfDispatchActive => AsfDispatchActive.Value;
+
+	internal static async Task<string?> DispatchAsfAsync(string[] args, EBotUserAccess access, ulong steamID, CancellationToken cancellationToken,
+		Func<EBotUserAccess, string, ulong, CancellationToken, Task<string?>> dispatch) {
+		bool wasActive = AsfDispatchActive.Value;
+		AsfDispatchActive.Value = true;
+		try {
+			return await dispatch(access, string.Join(" ", args), steamID, cancellationToken).ConfigureAwait(false);
+		} finally {
+			AsfDispatchActive.Value = wasActive;
+		}
+	}
+
 	internal Dictionary<string, string[]> List() {
 		lock (aliasLock) {
 			return Load();
@@ -25,8 +53,8 @@ internal sealed class CommandAliasService {
 
 	internal bool Add(string name, string[] command) {
 		lock (aliasLock) {
-			if (!IsValidName(name) || isReservedCommand(name.ToLowerInvariant()) ||
-				command.Length == 0 || !isTargetCommand(command[0].ToLowerInvariant()) ||
+			if (!IsValidName(name) || isReservedCommand(name.ToLowerInvariant()) || IsAsfCommand(name) ||
+				command.Length == 0 || string.IsNullOrWhiteSpace(command[0]) || !isTargetCommand(command[0].ToLowerInvariant()) ||
 				command.Any(static token => string.IsNullOrWhiteSpace(token))) {
 				throw new ArgumentException("Invalid alias name or target command.");
 			}
