@@ -2,6 +2,13 @@
 
 All notable changes to UniqueItemTransferPlugin will be documented here.
 
+## [3.1.0] — 2026-12-03
+
+### Added
+- Added Master-only `uniqaliasadd`, `uniqaliaslist`, and `uniqaliasremove` commands for persistent shortcuts to plugin and ASF built-in commands.
+- Saved and invocation-time arguments are combined when an alias runs; target commands retain their normal access checks.
+- Aliases persist in `command-aliases.json` next to the plugin DLL. Alias chains and targets from other plugins are not supported.
+
 ## [2.0.0] — 2026-12-03
 
 ### Breaking changes
