@@ -2,7 +2,15 @@
 
 All notable changes to UniqueItemTransferPlugin will be documented here.
 
-## Unreleased
+## [2.0.0] — 2026-12-03
+
+### Breaking changes
+- Updated the plugin for ASF 7. This version is not compatible with ASF 6.
+- The plugin now requires .NET 11.
+
+### Changed
+- Updated the bundled ASF reference assemblies to ASF 7.0.0.11.
+- Updated the plugin command and access APIs for ASF 7.
 
 ## [1.4.0] — 2026-10-23
 

@@ -1,4 +1,4 @@
-# UniqueItemTransferPlugin 1.4.0
+# UniqueItemTransferPlugin 2.0.0
 
 UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
 
@@ -180,6 +180,8 @@ When whitelist entries are matched during a transfer, the output includes the nu
 
 ## Build
 
+Requires the .NET 11 SDK. This version of the plugin is compatible with ASF 7 and is not compatible with ASF 6.
+
 ```bash
 dotnet restore
 dotnet build -c Release
@@ -192,7 +194,7 @@ dotnet build -c Release
 - Duplicate detection is based on app, type, and class ID
 - Whitelist exclusions use the same app, type, and class ID matching as duplicate detection
 - Trade offers are sent from the source bot to the destination bot using ASF inventory APIs
-- ASF 6.3.8.4 currently runs on .NET 10, so the plugin targets `net10.0`
+- The bundled ASF reference assemblies are from ASF 7.0.0.11, and the plugin targets `net11.0`
 - If `item-whitelist.json` is invalid JSON, the plugin keeps a `.corrupt-*` backup and starts with an empty in-memory state
 
 ## TODO

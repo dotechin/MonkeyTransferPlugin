@@ -15,12 +15,12 @@ public sealed class MaxedTransferService {
 
 	private MaxedTransferService() { }
 
-	public async Task<string?> HandleMaxedTransferAsync(Bot requestingBot, EAccess access, IReadOnlyList<string> args) {
+	public async Task<string?> HandleMaxedTransferAsync(Bot requestingBot, EBotUserAccess access, IReadOnlyList<string> args) {
 		ArgumentNullException.ThrowIfNull(requestingBot);
 		ArgumentNullException.ThrowIfNull(args);
 
-		if (access < EAccess.Master) {
-			return access > EAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {MaxedTransferCommand} requires Master access.") : null;
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? requestingBot.Commands.FormatBotResponse($"Access denied. {MaxedTransferCommand} requires Master access.") : null;
 		}
 
 		if (args.Count is < 2 or > 3) {
