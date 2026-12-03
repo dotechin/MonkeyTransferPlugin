@@ -29,6 +29,6 @@ public sealed class UniqueItemTransferPlugin : IPlugin, IBotCommand {
 			throw new InvalidEnumArgumentException(nameof(access), (int) access, typeof(EBotUserAccess));
 		}
 
-		return TransferService.Instance.OnBotCommandAsync(bot, access, args, steamID);
+		return TransferService.Instance.OnBotCommandAsync(bot, access, args, steamID, cancellationToken);
 	}
 }

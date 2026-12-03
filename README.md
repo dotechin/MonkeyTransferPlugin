@@ -14,7 +14,7 @@ UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Ste
   - `boosters (bps)`
 - Splits large transfers into safe batches of **256** items per trade
 - Supports a manual whitelist of items that should never be considered for transfer
-- Supports persistent shortcuts for plugin commands and their arguments
+- Supports persistent shortcuts for ASF and plugin commands and their arguments
 - `maxedtransfer` moves spare non-foil trading cards from maxed (level 5) badges to another bot
 - Logs inventory and transfer failures through ASF logging
 
@@ -29,13 +29,15 @@ Create, list, and remove aliases with **Master** access:
 ```text
 uniqaliasadd deposit unique MAIN DEPOSIT cards
 deposit --force
+uniqaliasadd check status MAIN
+check
 uniqaliaslist
 uniqaliasremove deposit
 ```
 
-`deposit --force` runs `unique MAIN DEPOSIT cards --force`. Arguments supplied when invoking an alias are appended to its saved arguments. Aliases can target any transfer or whitelist command, but not another alias or an alias-management command. Target commands retain their normal access checks.
+`deposit --force` runs `unique MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer and whitelist commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
 
-Names are case-insensitive and may contain only ASCII letters, digits, and underscores. Plugin command names are reserved; avoid names used by ASF or other plugins, which may handle a command before this plugin sees it. Existing aliases must be removed before replacing them.
+Names are case-insensitive and may contain only ASCII letters, digits, and underscores. ASF and plugin command names are reserved; avoid names used by other plugins, which may handle a command before this plugin sees it. Existing aliases that conflict with ASF commands can still be listed and removed, but ASF may handle those names before this plugin sees them. Existing aliases must be removed before replacing them. ASF commands are parsed by ASF, so their arguments follow ASF's whitespace parsing rules.
 
 Aliases are stored in `command-aliases.json` next to the plugin DLL and persist across restarts. If the file is invalid or unreadable, alias management reports an error and alias lookup logs a warning; correct the file rather than overwriting it.
 
