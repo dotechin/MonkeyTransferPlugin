@@ -1,6 +1,6 @@
 using System.Text.Json;
 using ArchiSteamFarm.Steam;
-using UniqueItemTransferPlugin.Services;
+using MonkeyItemTransferPlugin.Services;
 
 string directory = Path.Combine(Path.GetTempPath(), $"unique-alias-tests-{Guid.NewGuid():N}");
 Directory.CreateDirectory(directory);
@@ -53,6 +53,8 @@ try {
 	File.WriteAllText(path, "{\"STATUS\":[\"unique\"]}");
 	Check(service.List().ContainsKey("status"), "Existing aliases that collide with ASF commands must remain manageable.");
 	Check(service.Remove("status"), "Existing colliding aliases must be removable.");
+	File.WriteAllText(path, "{\"uniqaliasadd\":[\"unique\"]}");
+	Check(service.Remove("uniqaliasadd"), "Existing aliases colliding with new plugin commands must remain manageable.");
 	Check(service.Add("spaces", ["unique", "Bot Name"]), "Arguments may contain spaces.");
 	Check(service.Expand(["spaces"])!.SequenceEqual(["unique", "Bot Name"]), "Arguments should be preserved as tokens.");
 	File.WriteAllText(path, "{\"Bad\":[\"unique\"],\"bad\":[\"unique\"]}");
@@ -62,6 +64,7 @@ try {
 	File.WriteAllText(path, "{\"bad\":[\"uniqaliasadd\"]}");
 	Expect<JsonException>(() => service.Expand(["bad"]));
 	Console.WriteLine("Command alias tests passed.");
+	await WatchTests.RunAsync(directory);
 } finally {
 	File.Delete(path);
 	Directory.Delete(directory);

@@ -3,9 +3,10 @@ using System.Text;
 using System.Text.Json;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Steam;
-using UniqueItemTransferPlugin.Models;
+using SteamKit2;
+using MonkeyItemTransferPlugin.Models;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyItemTransferPlugin.Services;
 
 public sealed class TransferService {
 	private const string UniqueCommand = "unique";
@@ -16,6 +17,9 @@ public sealed class TransferService {
 	private const string AliasAddCommand = "uniqaliasadd";
 	private const string AliasListCommand = "uniqaliaslist";
 	private const string AliasRemoveCommand = "uniqaliasremove";
+	private const string WatchCommand = "monkeywatch";
+	private const string WatchListCommand = "monkeywatchlist";
+	private const string WatchCancelCommand = "monkeywatchcancel";
 	private const int WlListPageSize = 20;
 	private static readonly TimeSpan InventorySessionTimeout = TimeSpan.FromMinutes(5);
 	private static readonly object WlConsoleBrowseLock = new();
@@ -28,13 +32,15 @@ public sealed class TransferService {
 	private readonly ConcurrentDictionary<ulong, int> wlListPageState = new();
 	private readonly WhitelistService whitelistService;
 	private readonly CommandAliasService aliasService;
+	private readonly MessageWatchService watchService;
 
 	private TransferService() {
-		string? pluginDirectory = Path.GetDirectoryName(typeof(UniqueItemTransferPlugin).Assembly.Location);
+		string? pluginDirectory = Path.GetDirectoryName(typeof(MonkeyItemTransferPlugin).Assembly.Location);
 		pluginDirectory = string.IsNullOrEmpty(pluginDirectory) ? AppContext.BaseDirectory : pluginDirectory;
 		Directory.CreateDirectory(pluginDirectory);
 		whitelistService = new WhitelistService(Path.Combine(pluginDirectory, "item-whitelist.json"));
 		aliasService = new CommandAliasService(Path.Combine(pluginDirectory, "command-aliases.json"), IsTargetCommand, IsKnownCommand);
+		watchService = new MessageWatchService(Path.Combine(pluginDirectory, "message-watches.json"));
 	}
 
 	public async Task<string?> OnBotCommandAsync(Bot bot, EBotUserAccess access, string[] args, ulong steamID, CancellationToken cancellationToken = default) {
@@ -78,6 +84,7 @@ public sealed class TransferService {
 			WlRemoveCommand => HandleWlRemove(bot, access, args),
 			WlClearCommand => HandleWlClear(bot, access, args),
 			AliasAddCommand or AliasListCommand or AliasRemoveCommand => HandleAliasCommand(bot, access, command, args),
+			WatchCommand or WatchListCommand or WatchCancelCommand => await HandleWatchCommandAsync(bot, access, command, args, cancellationToken).ConfigureAwait(false),
 			MaxedTransferService.MaxedTransferCommand => await MaxedTransferService.Instance.HandleMaxedTransferAsync(bot, access, args).ConfigureAwait(false),
 			_ => null
 		};
@@ -164,7 +171,7 @@ public sealed class TransferService {
 
 		foreach (TransferBatch batch in request.Batches) {
 			try {
-				(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: batch.ToAssets(), token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(UniqueItemTransferPlugin)} {request.TransferId} batch {batch.BatchNumber}/{request.BatchCount}", forcedSingleOffer: true, itemsPerTrade: BatchingService.SafeBatchLimit).ConfigureAwait(false);
+				(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: batch.ToAssets(), token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(MonkeyItemTransferPlugin)} {request.TransferId} batch {batch.BatchNumber}/{request.BatchCount}", forcedSingleOffer: true, itemsPerTrade: BatchingService.SafeBatchLimit).ConfigureAwait(false);
 
 				if (!success) {
 					return requestingBot.Commands.FormatBotResponse($"Transfer {request.TransferId} failed while sending batch {batch.BatchNumber}/{request.BatchCount}. Sent batches: {completedBatchCount}. Trade offers: {(tradeOfferIds.Count > 0 ? string.Join(", ", tradeOfferIds) : "none")}{BuildMobileApprovalSummarySuffix(mobileApprovalOfferIds)}{BuildWhitelistSummarySuffix(request)}");
@@ -190,9 +197,76 @@ public sealed class TransferService {
 
 	private static bool IsPluginTargetCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
 
-	private static bool IsTargetCommand(string command) => IsPluginTargetCommand(command) || CommandAliasService.IsAsfCommand(command);
+	private static bool IsTargetCommand(string command) => IsPluginTargetCommand(command) || command is WatchCommand or WatchListCommand or WatchCancelCommand || CommandAliasService.IsAsfCommand(command);
 
-	private static bool IsKnownCommand(string command) => IsPluginTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand;
+	private static bool IsKnownCommand(string command) => IsPluginTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand or WatchCommand or WatchListCommand or WatchCancelCommand;
+
+	private async Task<string?> HandleWatchCommandAsync(Bot bot, EBotUserAccess access, string command, string[] args, CancellationToken cancellationToken) {
+		if (access < EBotUserAccess.Master) {
+			return access > EBotUserAccess.None ? bot.Commands.FormatBotResponse($"Access denied. {command} requires Master access.") : null;
+		}
+
+		try {
+			if (command == WatchListCommand) {
+				if (args.Length != 1) {
+					return bot.Commands.FormatBotResponse($"Usage: {WatchListCommand}");
+				}
+				List<MessageWatch> watches = await watchService.ListAsync().ConfigureAwait(false);
+				return bot.Commands.FormatBotResponse(watches.Count == 0 ? "No active message watches." :
+					"Active message watches:\n" + string.Join("\n", watches.Select(static watch => $"{watch.Id} | {watch.BotName} | sender={watch.SenderSteamID} | notify={watch.NotifySteamID} | expires={watch.ExpiresAt:O} | keywords={string.Join(",", watch.Keywords)}")));
+			}
+
+			if (command == WatchCancelCommand) {
+				if (args.Length != 2 || !Guid.TryParse(args[1], out Guid id)) {
+					return bot.Commands.FormatBotResponse($"Usage: {WatchCancelCommand} <watch-id>");
+				}
+				return bot.Commands.FormatBotResponse(await watchService.CancelAsync(id).ConfigureAwait(false) ? $"Watch {id} cancelled." : $"Watch {id} not found.");
+			}
+
+			if (args.Length < 7 || !ulong.TryParse(args[2], out ulong senderID) || !new SteamID(senderID).IsIndividualAccount ||
+				!ulong.TryParse(args[3], out ulong notifyID) || !new SteamID(notifyID).IsIndividualAccount ||
+				!int.TryParse(args[4], out int minutes) || minutes < 1 || minutes > 525600) {
+				return bot.Commands.FormatBotResponse($"Usage: {WatchCommand} <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...> (1-525600 minutes)");
+			}
+
+			string[] keywords = args[5].Split(',', StringSplitOptions.TrimEntries);
+			if (keywords.Any(string.IsNullOrWhiteSpace)) {
+				return bot.Commands.FormatBotResponse("Provide one or more non-empty comma-separated keywords.");
+			}
+
+			if (!TryGetBot(args[1], out Bot? senderBot) || senderBot == null || !senderBot.IsConnectedAndLoggedOn) {
+				return bot.Commands.FormatBotResponse("The sending bot was not found or is not connected.");
+			}
+
+			DateTimeOffset now = DateTimeOffset.UtcNow;
+			MessageWatch watch = new() {
+				Id = Guid.NewGuid(), BotName = senderBot.BotName, SenderSteamID = senderID,
+				NotifySteamID = notifyID, StartedAt = now, ExpiresAt = now.AddMinutes(minutes), Keywords = keywords
+			};
+			bool sent = await watchService.SendAndWatchAsync(watch, () => senderBot.SendMessage(senderID, string.Join(" ", args.Skip(6)), cancellationToken)).ConfigureAwait(false);
+			return bot.Commands.FormatBotResponse(sent ? $"Message sent. Watch {watch.Id} expires at {watch.ExpiresAt:O}." : "Failed to send the message; no watch was created. Steam may have sent part of a multi-part message.");
+		} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
+			bot.ArchiLogger.LogGenericWarningException(exception);
+			return bot.Commands.FormatBotResponse($"Message watch failed: {exception.Message}");
+		}
+	}
+
+	internal async Task HandleWatchedMessageAsync(Bot bot, ulong senderID, string message, uint serverTimestamp) {
+		try {
+			MessageWatch? match = await watchService.MatchAsync(bot.BotName, senderID, message, serverTimestamp).ConfigureAwait(false);
+			if (match == null) {
+				return;
+			}
+
+			string notification = $"Message watch {match.Id}: {senderID} replied to {bot.BotName}: {message}";
+			bot.ArchiLogger.LogGenericInfo(notification);
+			if (!await bot.SendMessage(match.NotifySteamID, notification).ConfigureAwait(false)) {
+				bot.ArchiLogger.LogGenericWarning($"Failed to send notification for message watch {match.Id} to {match.NotifySteamID}.");
+			}
+		} catch (Exception exception) {
+			bot.ArchiLogger.LogGenericWarningException(exception);
+		}
+	}
 
 	private string? HandleAliasCommand(Bot bot, EBotUserAccess access, string command, string[] args) {
 		if (access < EBotUserAccess.Master) {
@@ -270,6 +344,11 @@ public sealed class TransferService {
 			.AppendLine("    Create a shortcut; arguments supplied when running it are appended.")
 			.AppendLine($"  {AliasListCommand}")
 			.AppendLine($"  {AliasRemoveCommand} <alias>")
+			.AppendLine()
+			.AppendLine("Steam message watches (Master only):")
+			.AppendLine($"  {WatchCommand} <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>")
+			.AppendLine($"  {WatchListCommand}")
+			.AppendLine($"  {WatchCancelCommand} <watch-id>")
 			.AppendLine()
 			.AppendLine("Whitelist Manager:")
 			.AppendLine($"  {WlAddCommand} <botname> [modes]")

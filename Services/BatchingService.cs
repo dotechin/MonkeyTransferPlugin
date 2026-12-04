@@ -1,7 +1,7 @@
 using ArchiSteamFarm.Steam.Data;
-using UniqueItemTransferPlugin.Models;
+using MonkeyItemTransferPlugin.Models;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyItemTransferPlugin.Services;
 
 public sealed class BatchingService {
 	public const ushort SafeBatchLimit = 256;

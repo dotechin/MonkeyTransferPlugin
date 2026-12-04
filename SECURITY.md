@@ -5,7 +5,7 @@
 This policy applies to:
 
 - dotechin/PhotonicsPowerLabs
-- dotechin/UniqueItemTransferPlugin
+- dotechin/MonkeyItemTransferPlugin
 - dotechin/CardsTradeMatcherPlugin
 - dotechin/TaskScheduler
 - dotechin/ComplyFood

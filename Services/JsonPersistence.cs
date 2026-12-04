@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyItemTransferPlugin.Services;
 
 internal static class JsonPersistence {
 	internal static readonly JsonSerializerOptions JsonOptions = new() {

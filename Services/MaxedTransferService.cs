@@ -4,7 +4,7 @@ using ArchiSteamFarm.Steam.Data;
 using ArchiSteamFarm.Web.Responses;
 using SteamKit2;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyItemTransferPlugin.Services;
 
 public sealed class MaxedTransferService {
 	public const string MaxedTransferCommand = "maxedtransfer";
@@ -89,7 +89,7 @@ public sealed class MaxedTransferService {
 		}
 
 		try {
-			(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: cards, token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(UniqueItemTransferPlugin)} {MaxedTransferCommand}", forcedSingleOffer: true, itemsPerTrade: MaxCardsPerOffer).ConfigureAwait(false);
+			(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: cards, token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(MonkeyItemTransferPlugin)} {MaxedTransferCommand}", forcedSingleOffer: true, itemsPerTrade: MaxCardsPerOffer).ConfigureAwait(false);
 
 			if (!success) {
 				return requestingBot.Commands.FormatBotResponse($"Failed to send the trade offer from {sourceBot.BotName} to {targetBot.BotName}. Steam may be rate limiting or restricting trades; try again later.");

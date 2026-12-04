@@ -1,6 +1,6 @@
-# UniqueItemTransferPlugin 3.1.0
+# MonkeyItemTransferPlugin
 
-UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
+MonkeyItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
 
 ## Features
 
@@ -15,6 +15,7 @@ UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Ste
 - Splits large transfers into safe batches of **256** items per trade
 - Supports a manual whitelist of items that should never be considered for transfer
 - Supports persistent shortcuts for ASF and plugin commands and their arguments
+- Sends Steam chat messages and watches replies for keywords
 - `maxedtransfer` moves spare non-foil trading cards from maxed (level 5) badges to another bot
 - Logs inventory and transfer failures through ASF logging
 
@@ -41,11 +42,29 @@ uniqaliaslist
 uniqaliasremove deposit
 ```
 
-`deposit --force` runs `unique MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer and whitelist commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
+`deposit --force` runs `unique MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer, whitelist and message-watch commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
 
 Names are case-insensitive and may contain only ASCII letters, digits, and underscores. ASF and plugin command names are reserved; avoid names used by other plugins, which may handle a command before this plugin sees it. Existing aliases that conflict with ASF commands can still be listed and removed, but ASF may handle those names before this plugin sees them. Existing aliases must be removed before replacing them. ASF commands are parsed by ASF, so their arguments follow ASF's whitespace parsing rules.
 
 Aliases are stored in `command-aliases.json` next to the plugin DLL and persist across restarts. If the file is invalid or unreadable, alias management reports an error and alias lookup logs a warning; correct the file rather than overwriting it.
+
+### Steam message watches
+
+These commands require **Master** access:
+
+```text
+monkeywatch <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>
+monkeywatchlist
+monkeywatchcancel <watch-id>
+```
+
+For example, `monkeywatch MAIN 76561198000000001 76561198000000002 60 yes,accepted Hello, are you available?` sends the message from `MAIN` to the first Steam ID and watches that user's private replies for 60 minutes. The first reply containing any keyword (case-insensitive substring match) is logged and forwarded to the second Steam ID. List active watches to find the ID needed to cancel one. Specify a timeout from 1 to 525600 minutes and comma-separated single-token keywords.
+
+Watches are stored in `message-watches.json` next to the plugin DLL and survive restarts until matched, cancelled, or expired. Only one active watch per bot and recipient is allowed. Messages received while ASF is offline cannot be guaranteed; group messages and outgoing echoes do not trigger watches. Older messages are ignored when Steam supplies a timestamp. Steam's friendship, account and messaging restrictions apply. A failed notification is logged, but is not retried; the watch ends on the first match. A partially sent message can still reach the recipient if Steam fails during sending. If ASF stops during sending, the persisted watch may remain even if the message was not delivered. Protect the watch file and ASF logs, as they contain Steam IDs, keywords and potentially message content.
+
+### Migrating from UniqueItemTransferPlugin
+
+Stop ASF, remove the old `UniqueItemTransferPlugin.dll` and its `.deps.json` from the plugin directory, and install `MonkeyItemTransferPlugin.dll` and its `.deps.json` there. Do not load both versions. Keep `item-whitelist.json` and `command-aliases.json` in that same directory to retain existing data, then restart ASF. Back up these files before moving them to a different directory.
 
 ### `unique <bot1> <bot2> [modes] [--force]`
 

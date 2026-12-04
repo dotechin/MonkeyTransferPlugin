@@ -1,4 +1,4 @@
-namespace UniqueItemTransferPlugin.Models;
+namespace MonkeyItemTransferPlugin.Models;
 
 public sealed class TransferRequest {
 	public required Guid TransferId { get; init; }

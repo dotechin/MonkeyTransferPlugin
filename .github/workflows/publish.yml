@@ -16,25 +16,25 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Restore
-        run: dotnet restore UniqueItemTransferPlugin.csproj
+        run: dotnet restore MonkeyItemTransferPlugin.csproj
       - name: Build
-        run: dotnet build UniqueItemTransferPlugin.csproj -c Release --no-restore
+        run: dotnet build MonkeyItemTransferPlugin.csproj -c Release --no-restore
       - name: Determine version
         id: version
         run: |
-          VERSION=$(grep -oP '<Version>\K[^<]+' UniqueItemTransferPlugin.csproj)
+          VERSION=$(grep -oP '<Version>\K[^<]+' MonkeyItemTransferPlugin.csproj)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "zip=UniqueItemTransferPlugin-v${VERSION}-V7.zip" >> "$GITHUB_OUTPUT"
+          echo "zip=MonkeyItemTransferPlugin-v${VERSION}-V7.zip" >> "$GITHUB_OUTPUT"
       - name: Create plugin bundle
         run: |
           mkdir -p package
-          cp bin/Release/net11.0/UniqueItemTransferPlugin.dll package/
-          cp bin/Release/net11.0/UniqueItemTransferPlugin.deps.json package/
+          cp bin/Release/net11.0/MonkeyItemTransferPlugin.dll package/
+          cp bin/Release/net11.0/MonkeyItemTransferPlugin.deps.json package/
           cp README.md LICENSE.txt package/
           cd package && zip -r "../${{ steps.version.outputs.zip }}" .
       - uses: actions/upload-artifact@v4
         with:
-          name: UniqueItemTransferPlugin-v${{ steps.version.outputs.version }}
+          name: MonkeyItemTransferPlugin-v${{ steps.version.outputs.version }}
           path: ${{ steps.version.outputs.zip }}
       - name: Upload to GitHub Release
         if: github.event_name == 'release' && github.event.action == 'published'

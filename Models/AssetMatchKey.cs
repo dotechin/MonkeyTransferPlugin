@@ -1,6 +1,6 @@
 using ArchiSteamFarm.Steam.Data;
 
-namespace UniqueItemTransferPlugin.Models;
+namespace MonkeyItemTransferPlugin.Models;
 
 public readonly record struct AssetMatchKey(uint RealAppID, EAssetType Type, ulong ClassID) {
 	public static AssetMatchKey FromAsset(Asset asset) {
