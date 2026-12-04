@@ -9,6 +9,7 @@ All notable changes to MonkeyTransferPlugin will be documented here.
 
 ### Changed
 - Renamed the repository and plugin identity from UniqueItemTransferPlugin to MonkeyTransferPlugin. Replace the old DLL when upgrading; existing whitelist and alias files remain compatible.
+- Replaced `unique` with `mkt` and the `uniq` command prefix with `mkt`. Existing saved aliases to renamed transfer and whitelist commands are translated on load; old command names no longer work directly.
 
 ## [3.1.0] — 2026-12-03
 

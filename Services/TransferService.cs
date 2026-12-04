@@ -9,14 +9,14 @@ using MonkeyTransferPlugin.Models;
 namespace MonkeyTransferPlugin.Services;
 
 public sealed class TransferService {
-	private const string UniqueCommand = "unique";
-	private const string WlAddCommand = "uniqwladd";
-	private const string WlListCommand = "uniqwlist";
-	private const string WlRemoveCommand = "uniqwlremove";
-	private const string WlClearCommand = "uniqwlclear";
-	private const string AliasAddCommand = "uniqaliasadd";
-	private const string AliasListCommand = "uniqaliaslist";
-	private const string AliasRemoveCommand = "uniqaliasremove";
+	private const string UniqueCommand = "mkt";
+	private const string WlAddCommand = "mktwladd";
+	private const string WlListCommand = "mktwlist";
+	private const string WlRemoveCommand = "mktwlremove";
+	private const string WlClearCommand = "mktwlclear";
+	private const string AliasAddCommand = "mktaliasadd";
+	private const string AliasListCommand = "mktaliaslist";
+	private const string AliasRemoveCommand = "mktaliasremove";
 	private const string WatchCommand = "monkeywatch";
 	private const string WatchListCommand = "monkeywatchlist";
 	private const string WatchCancelCommand = "monkeywatchcancel";
@@ -377,7 +377,7 @@ public sealed class TransferService {
 			.AppendLine($"  {WlListCommand} inventory cancel")
 			.AppendLine("    Discard the active IPC inventory session without making any changes.")
 			.AppendLine($"  {WlRemoveCommand} <index>")
-			.AppendLine("    Remove the whitelist entry at the given 1-based index (as shown in uniqwlist).")
+			.AppendLine($"    Remove the whitelist entry at the given 1-based index (as shown in {WlListCommand}).")
 			.AppendLine($"  {WlRemoveCommand} <classID>")
 			.AppendLine("    Remove all whitelist entries matching the given 64-bit ClassID.")
 			.AppendLine($"  {WlClearCommand}")
@@ -476,7 +476,7 @@ public sealed class TransferService {
 
 		int totalPages = (int) Math.Ceiling(entries.Count / (double) WlListPageSize);
 
-		// Sub-command: uniqwlist select <index>
+		// Sub-command: select <index>
 		if (args.Count >= 2 && args[1].Equals("select", StringComparison.OrdinalIgnoreCase)) {
 			if (args.Count < 3 || !int.TryParse(args[2], out int selectIndex) || selectIndex < 1) {
 				return requestingBot.Commands.FormatBotResponse($"Usage: {WlListCommand} select <index>");

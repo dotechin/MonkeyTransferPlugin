@@ -5,28 +5,29 @@ using MonkeyTransferPlugin.Services;
 string directory = Path.Combine(Path.GetTempPath(), $"unique-alias-tests-{Guid.NewGuid():N}");
 Directory.CreateDirectory(directory);
 string path = Path.Combine(directory, "aliases.json");
-bool IsPluginTarget(string command) => command is "unique" or "uniqwlist";
+bool IsPluginTarget(string command) => command is "mkt" or "mktwladd" or "mktwlist" or "mktwlremove" or "mktwlclear";
 bool IsTarget(string command) => IsPluginTarget(command) || CommandAliasService.IsAsfCommand(command);
-bool IsReserved(string command) => IsPluginTarget(command) || command == "uniqaliasadd";
+bool IsReserved(string command) => IsPluginTarget(command) || command == "mktaliasadd";
 CommandAliasService service = new(path, IsTarget, IsReserved);
 
 try {
 	Check(service.Expand(["missing"]) == null, "Unknown alias should not expand.");
-	Check(service.Add("Deposit", ["unique", "MAIN", "DEPOSIT", "cards"]), "Alias should be created.");
-	Check(!service.Add("deposit", ["unique"]), "Duplicate names should be case-insensitive.");
-	Check(service.Expand(["DEPOSIT", "--force"])!.SequenceEqual(["unique", "MAIN", "DEPOSIT", "cards", "--force"]), "Expansion should append arguments.");
+	Check(service.Add("Deposit", ["mkt", "MAIN", "DEPOSIT", "cards"]), "Alias should be created.");
+	Check(!service.Add("deposit", ["mkt"]), "Duplicate names should be case-insensitive.");
+	Check(service.Expand(["DEPOSIT", "--force"])!.SequenceEqual(["mkt", "MAIN", "DEPOSIT", "cards", "--force"]), "Expansion should append arguments.");
 
 	CommandAliasService reloaded = new(path, IsTarget, IsReserved);
 	Check(reloaded.List().Count == 1, "Alias should persist.");
-	Check(reloaded.Expand(["deposit"])!.SequenceEqual(["unique", "MAIN", "DEPOSIT", "cards"]), "Reloaded alias should expand.");
+	Check(reloaded.Expand(["deposit"])!.SequenceEqual(["mkt", "MAIN", "DEPOSIT", "cards"]), "Reloaded alias should expand.");
 	Check(reloaded.Remove("dEPosit") && !reloaded.Remove("deposit"), "Removal should be case-insensitive and report missing aliases.");
 	Check(service.List().Count == 0, "Removal should persist.");
 
-	Expect<ArgumentException>(() => service.Add("unique", ["unique"]));
-	Expect<ArgumentException>(() => service.Add("bad-name", ["unique"]));
+	Expect<ArgumentException>(() => service.Add("mkt", ["mkt"]));
+	Expect<ArgumentException>(() => service.Add("bad-name", ["mkt"]));
 	Expect<ArgumentException>(() => service.Add("loop", ["loop"]));
-	Expect<ArgumentException>(() => service.Add("bad", ["unique", ""]));
-	Expect<ArgumentException>(() => service.Add("STATUS", ["unique"]));
+	Expect<ArgumentException>(() => service.Add("old", ["unique"]));
+	Expect<ArgumentException>(() => service.Add("bad", ["mkt", ""]));
+	Expect<ArgumentException>(() => service.Add("STATUS", ["mkt"]));
 	Check(service.Add("farmstatus", ["StAtUs", "MAIN"]), "ASF command should be a valid target.");
 	Check(service.Add("advanced", ["transfer^"]), "ASF command variants should be valid targets.");
 	Check(service.Expand(["farmstatus", "OTHER"])!.SequenceEqual(["StAtUs", "MAIN", "OTHER"]), "ASF arguments should be appended.");
@@ -50,18 +51,27 @@ try {
 		Check(!CommandAliasService.IsAsfDispatchActive, "Recursion guard must be restored after failure.");
 	}
 
-	File.WriteAllText(path, "{\"STATUS\":[\"unique\"]}");
+	File.WriteAllText(path, "{\"STATUS\":[\"mkt\"]}");
 	Check(service.List().ContainsKey("status"), "Existing aliases that collide with ASF commands must remain manageable.");
 	Check(service.Remove("status"), "Existing colliding aliases must be removable.");
-	File.WriteAllText(path, "{\"uniqaliasadd\":[\"unique\"]}");
-	Check(service.Remove("uniqaliasadd"), "Existing aliases colliding with new plugin commands must remain manageable.");
-	Check(service.Add("spaces", ["unique", "Bot Name"]), "Arguments may contain spaces.");
-	Check(service.Expand(["spaces"])!.SequenceEqual(["unique", "Bot Name"]), "Arguments should be preserved as tokens.");
-	File.WriteAllText(path, "{\"Bad\":[\"unique\"],\"bad\":[\"unique\"]}");
+	File.WriteAllText(path, "{\"mktaliasadd\":[\"mkt\"]}");
+	Check(service.Remove("mktaliasadd"), "Existing aliases colliding with new plugin commands must remain manageable.");
+	File.WriteAllText(path, """{"transfer":["UnIqUe","MAIN","DEPOSIT"],"add":["uniqwladd","MAIN"],"list":["UNIQWLIST"],"remove":["uniqwlremove","2"],"clear":["uniqwlclear","--confirm"],"asf":["status","MAIN"]}""");
+	Check(service.Expand(["transfer", "cards"])!.SequenceEqual(["mkt", "MAIN", "DEPOSIT", "cards"]), "Legacy transfer alias should migrate on load.");
+	Check(service.Expand(["add"])!.SequenceEqual(["mktwladd", "MAIN"]), "Legacy add alias should migrate.");
+	Check(service.Expand(["list"])!.SequenceEqual(["mktwlist"]), "Legacy list alias should migrate case-insensitively.");
+	Check(service.Expand(["remove"])!.SequenceEqual(["mktwlremove", "2"]), "Legacy remove alias should migrate.");
+	Check(service.Expand(["clear"])!.SequenceEqual(["mktwlclear", "--confirm"]), "Legacy clear alias should migrate.");
+	Check(service.Expand(["asf"])!.SequenceEqual(["status", "MAIN"]), "ASF aliases should remain unchanged.");
+	Check(service.Add("newalias", ["mkt"]), "Adding an alias should save migrated aliases.");
+	Check(new CommandAliasService(path, IsTarget, IsReserved).Expand(["transfer"])!.SequenceEqual(["mkt", "MAIN", "DEPOSIT"]), "Migration should persist when aliases are updated.");
+	Check(service.Add("spaces", ["mkt", "Bot Name"]), "Arguments may contain spaces.");
+	Check(service.Expand(["spaces"])!.SequenceEqual(["mkt", "Bot Name"]), "Arguments should be preserved as tokens.");
+	File.WriteAllText(path, "{\"Bad\":[\"mkt\"],\"bad\":[\"mkt\"]}");
 	Expect<JsonException>(() => service.List());
-	Expect<JsonException>(() => service.Add("safe", ["unique"]));
+	Expect<JsonException>(() => service.Add("safe", ["mkt"]));
 	Check(File.ReadAllText(path).Contains("\"Bad\""), "Invalid configuration must not be overwritten.");
-	File.WriteAllText(path, "{\"bad\":[\"uniqaliasadd\"]}");
+	File.WriteAllText(path, "{\"bad\":[\"mktaliasadd\"]}");
 	Expect<JsonException>(() => service.Expand(["bad"]));
 	Console.WriteLine("Command alias tests passed.");
 	await WatchTests.RunAsync(directory);
