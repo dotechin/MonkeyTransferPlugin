@@ -91,7 +91,7 @@ Behavior:
 - `--force` transfers all eligible source items (still honoring mode filters and whitelist), without checking whether the destination already owns matching items
 - Booster packs are transferred without destination ownership checks, including when selected with `all` or another mode; booster packs are not filtered by the whitelist
 
-### `maxedtransfer [BotA] BotB`
+### `maxedtransfer [BotA] [BotB]`
 
 Sends spare trading cards from badges that are already maxed (level 5) from `BotA` to `BotB` in a single trade offer. If `BotA` is omitted, the bot that received the command is used.
 
