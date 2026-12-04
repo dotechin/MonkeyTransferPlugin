@@ -1,6 +1,6 @@
 using ArchiSteamFarm.Steam.Data;
 
-namespace UniqueItemTransferPlugin.Models;
+namespace MonkeyTransferPlugin.Models;
 
 public sealed class InventorySelectionResult {
 	public required IReadOnlyList<Asset> Items { get; init; }

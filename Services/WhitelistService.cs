@@ -2,9 +2,9 @@ using System.Text.Json;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Steam;
 using ArchiSteamFarm.Steam.Data;
-using UniqueItemTransferPlugin.Models;
+using MonkeyTransferPlugin.Models;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 public sealed class WhitelistService {
 	private readonly string whitelistPath;

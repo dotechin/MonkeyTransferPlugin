@@ -1,6 +1,6 @@
-# UniqueItemTransferPlugin 3.1.0
+# MonkeyTransferPlugin
 
-UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
+MonkeyTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
 
 ## Features
 
@@ -15,6 +15,7 @@ UniqueItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Ste
 - Splits large transfers into safe batches of **256** items per trade
 - Supports a manual whitelist of items that should never be considered for transfer
 - Supports persistent shortcuts for ASF and plugin commands and their arguments
+- Sends Steam chat messages and watches replies for keywords
 - `maxedtransfer` moves spare non-foil trading cards from maxed (level 5) badges to another bot
 - Logs inventory and transfer failures through ASF logging
 
@@ -28,38 +29,58 @@ Create, list, and remove aliases with **Master** access:
 
 | Command | Description |
 |---|---|
-| `uniqaliasadd <alias> <command> [arguments]` | Save an ASF or plugin command with optional arguments. |
-| `uniqaliaslist` | List saved aliases. |
-| `uniqaliasremove <alias>` | Remove an alias. |
+| `mktaliasadd <alias> <command> [arguments]` | Save an ASF or plugin command with optional arguments. |
+| `mktaliaslist` | List saved aliases. |
+| `mktaliasremove <alias>` | Remove an alias. |
 
 ```text
-uniqaliasadd deposit unique MAIN DEPOSIT cards
+mktaliasadd deposit mkt MAIN DEPOSIT cards
 deposit --force
-uniqaliasadd check status MAIN
+mktaliasadd check status MAIN
 check
-uniqaliaslist
-uniqaliasremove deposit
+mktaliaslist
+mktaliasremove deposit
 ```
 
-`deposit --force` runs `unique MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer and whitelist commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
+`deposit --force` runs `mkt MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer, whitelist and message-watch commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
 
 Names are case-insensitive and may contain only ASCII letters, digits, and underscores. ASF and plugin command names are reserved; avoid names used by other plugins, which may handle a command before this plugin sees it. Existing aliases that conflict with ASF commands can still be listed and removed, but ASF may handle those names before this plugin sees them. Existing aliases must be removed before replacing them. ASF commands are parsed by ASF, so their arguments follow ASF's whitespace parsing rules.
 
 Aliases are stored in `command-aliases.json` next to the plugin DLL and persist across restarts. If the file is invalid or unreadable, alias management reports an error and alias lookup logs a warning; correct the file rather than overwriting it.
 
-### `unique <bot1> <bot2> [modes] [--force]`
+### Steam message watches
+
+These commands require **Master** access:
+
+```text
+monkeywatch <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>
+monkeywatchlist
+monkeywatchcancel <watch-id>
+```
+
+For example, `monkeywatch MAIN 76561198000000001 76561198000000002 60 yes,accepted Hello, are you available?` sends the message from `MAIN` to the first Steam ID and watches that user's private replies for 60 minutes. The first reply containing any keyword (case-insensitive substring match) is logged and forwarded to the second Steam ID. List active watches to find the ID needed to cancel one. Specify a timeout from 1 to 525600 minutes and comma-separated single-token keywords.
+
+Watches are stored in `message-watches.json` next to the plugin DLL and survive restarts until matched, cancelled, or expired. Only one active watch per bot and recipient is allowed. Messages received while ASF is offline cannot be guaranteed; group messages and outgoing echoes do not trigger watches. Older messages are ignored when Steam supplies a timestamp. Steam's friendship, account and messaging restrictions apply. A failed notification is logged, but is not retried; the watch ends on the first match. A partially sent message can still reach the recipient if Steam fails during sending. If ASF stops during sending, the persisted watch may remain even if the message was not delivered. Protect the watch file and ASF logs, as they contain Steam IDs, keywords and potentially message content.
+
+### Migrating from UniqueItemTransferPlugin
+
+Stop ASF, remove the old `UniqueItemTransferPlugin.dll` and its `.deps.json` from the plugin directory, and install `MonkeyTransferPlugin.dll` and its `.deps.json` there. Do not load both versions. Keep `item-whitelist.json` and `command-aliases.json` in that same directory to retain existing data, then restart ASF. Back up these files before moving them to a different directory.
+
+The `unique` command is now `mkt`; `uniqwladd`, `uniqwlist`, `uniqwlremove`, and `uniqwlclear` become `mktwladd`, `mktwlist`, `mktwlremove`, and `mktwlclear`. Alias-management commands similarly use `mktalias` instead of `uniqalias`. The old commands are no longer supported directly. Existing saved aliases targeting the renamed transfer and whitelist commands are translated when loaded and saved in the new form the next time aliases are changed. An existing alias whose name matches a new command is shadowed by that command; list and remove it with the alias manager. `maxedtransfer` is unchanged.
+
+### `mkt <bot1> <bot2> [modes] [--force]`
 
 Immediately sends trade offers for unique items from `<bot1>` to `<bot2>`, ready for Steam Guard mobile approval when required.
 
 Examples:
 
 ```text
-unique MAIN DEPOSIT
-unique MAIN DEPOSIT cards,bgs
-unique MAIN DEPOSIT ems
-unique MAIN DEPOSIT boosters
-unique MAIN DEPOSIT bps
-unique MAIN DEPOSIT --force
+mkt MAIN DEPOSIT
+mkt MAIN DEPOSIT cards,bgs
+mkt MAIN DEPOSIT ems
+mkt MAIN DEPOSIT boosters
+mkt MAIN DEPOSIT bps
+mkt MAIN DEPOSIT --force
 ```
 
 Behavior:
@@ -103,18 +124,18 @@ All whitelist commands require **Master** access. Use `--help` or `-h` with any 
 
 ### Command reference
 
-#### `uniqwladd <botname> [modes]`
+#### `mktwladd <botname> [modes]`
 
 Scans a bot's inventory and bulk-adds all matching tradable items to the whitelist, skipping duplicates. Reports added/skipped counts.
 
 ```text
-uniqwladd MAIN
-uniqwladd MAIN cards,bgs
+mktwladd MAIN
+mktwladd MAIN cards,bgs
 ```
 
 ---
 
-#### `uniqwlist` — list and manage whitelist entries
+#### `mktwlist` — list and manage whitelist entries
 
 Behavior depends on context and arguments:
 
@@ -137,7 +158,7 @@ Behavior depends on context and arguments:
 
 ```text
 # 1. Start a session — loads inventory, pre-selects items already on the whitelist
-uniqwlist inventory MAIN cards
+mktwlist inventory MAIN cards
 
 # Output: session started, first page shown
 # Inventory whitelist sync (MAIN | modes: cards) — page 1/3 — 2 changed
@@ -145,38 +166,38 @@ uniqwlist inventory MAIN cards
 #   [2] [ ]  CS2 Card         | appid=730  | type=TradingCard | classid=222
 #   ...
 # Legend: [x]=will be whitelisted  [ ]=will be removed  *=changed
-# Commands: uniqwlist inventory show | next | prev | toggle <index> | apply | cancel
+# Commands: mktwlist inventory show | next | prev | toggle <index> | apply | cancel
 
 # 2. Navigate pages
-uniqwlist inventory next
-uniqwlist inventory prev
+mktwlist inventory next
+mktwlist inventory prev
 
 # 3. Toggle individual items on/off (use the index shown on the left)
-uniqwlist inventory toggle 2
+mktwlist inventory toggle 2
 
 # 4. Commit changes — writes to item-whitelist.json; session stays open
-uniqwlist inventory apply
+mktwlist inventory apply
 
 # 5. Or discard all pending changes
-uniqwlist inventory cancel
+mktwlist inventory cancel
 ```
 
 IPC/headless inventory sessions expire automatically after **5 minutes of inactivity**.
 
 ---
 
-#### `uniqwlremove <index|classID>`
+#### `mktwlremove <index|classID>`
 
-Remove a whitelist entry by **1-based index** (as shown in `uniqwlist`) or by full **64-bit ClassID** (removes all matching entries).
+Remove a whitelist entry by **1-based index** (as shown in `mktwlist`) or by full **64-bit ClassID** (removes all matching entries).
 
 ```text
-uniqwlremove 3
-uniqwlremove 1234567890
+mktwlremove 3
+mktwlremove 1234567890
 ```
 
 ---
 
-#### `uniqwlclear [--confirm]`
+#### `mktwlclear [--confirm]`
 
 Without `--confirm`: shows the current entry count and asks you to re-run with `--confirm`.  
 With `--confirm`: permanently removes all whitelist entries.

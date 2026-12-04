@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ArchiSteamFarm.Steam;
 
-namespace UniqueItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 internal sealed class CommandAliasService {
 	// ASF 7.0.0.11 built-in command names; unknown commands are sent to plugins by ASF.
@@ -100,7 +100,18 @@ internal sealed class CommandAliasService {
 
 		Dictionary<string, string[]> aliases = new(StringComparer.OrdinalIgnoreCase);
 		foreach ((string name, string[]? command) in stored) {
-			if (!IsValidName(name) || isReservedCommand(name.ToLowerInvariant()) ||
+			if (command is { Length: > 0 } && !string.IsNullOrWhiteSpace(command[0])) {
+				command[0] = command[0].ToLowerInvariant() switch {
+					"unique" => "mkt",
+					"uniqwladd" => "mktwladd",
+					"uniqwlist" => "mktwlist",
+					"uniqwlremove" => "mktwlremove",
+					"uniqwlclear" => "mktwlclear",
+					_ => command[0]
+				};
+			}
+
+			if (!IsValidName(name) ||
 				command == null || command.Length == 0 || string.IsNullOrWhiteSpace(command[0]) ||
 				!isTargetCommand(command[0].ToLowerInvariant()) ||
 				command.Any(static token => string.IsNullOrWhiteSpace(token)) ||

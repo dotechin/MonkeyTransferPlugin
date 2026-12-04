@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Services/CommandAliasService.cs" Link="CommandAliasService.cs" />
+    <Compile Include="../Services/MessageWatchService.cs" Link="MessageWatchService.cs" />
     <Compile Include="../Services/JsonPersistence.cs" Link="JsonPersistence.cs" />
     <Reference Include="ArchiSteamFarm">
       <HintPath>../lib/ArchiSteamFarm.dll</HintPath>

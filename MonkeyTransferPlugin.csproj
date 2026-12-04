@@ -4,20 +4,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
-    <AssemblyName>UniqueItemTransferPlugin</AssemblyName>
-    <RootNamespace>UniqueItemTransferPlugin</RootNamespace>
+    <AssemblyName>MonkeyTransferPlugin</AssemblyName>
+    <RootNamespace>MonkeyTransferPlugin</RootNamespace>
     <Version>3.1.0</Version>
     <AssemblyVersion>3.1.0.0</AssemblyVersion>
     <FileVersion>3.1.0.0</FileVersion>
     <Authors>dotechin</Authors>
     <Description>ASF plugin for transferring only unique Steam Community items between bots.</Description>
-    <PackageId>UniqueItemTransferPlugin</PackageId>
-    <RepositoryUrl>https://github.com/dotechin/UniqueItemTransferPlugin</RepositoryUrl>
+    <PackageId>MonkeyTransferPlugin</PackageId>
+    <RepositoryUrl>https://github.com/dotechin/MonkeyTransferPlugin</RepositoryUrl>
     <AsfVersion>7.0.0.11</AsfVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
+    <PackageReference Include="protobuf-net.Core" Version="3.4.40" ExcludeAssets="runtime" />
     <Reference Include="ArchiSteamFarm">
       <HintPath>lib/ArchiSteamFarm.dll</HintPath>
       <Private>false</Private>
