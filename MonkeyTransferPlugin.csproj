@@ -4,15 +4,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
-    <AssemblyName>MonkeyItemTransferPlugin</AssemblyName>
-    <RootNamespace>MonkeyItemTransferPlugin</RootNamespace>
+    <AssemblyName>MonkeyTransferPlugin</AssemblyName>
+    <RootNamespace>MonkeyTransferPlugin</RootNamespace>
     <Version>3.1.0</Version>
     <AssemblyVersion>3.1.0.0</AssemblyVersion>
     <FileVersion>3.1.0.0</FileVersion>
     <Authors>dotechin</Authors>
     <Description>ASF plugin for transferring only unique Steam Community items between bots.</Description>
-    <PackageId>MonkeyItemTransferPlugin</PackageId>
-    <RepositoryUrl>https://github.com/dotechin/MonkeyItemTransferPlugin</RepositoryUrl>
+    <PackageId>MonkeyTransferPlugin</PackageId>
+    <RepositoryUrl>https://github.com/dotechin/MonkeyTransferPlugin</RepositoryUrl>
     <AsfVersion>7.0.0.11</AsfVersion>
   </PropertyGroup>
 

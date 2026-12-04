@@ -1,8 +1,8 @@
 using ArchiSteamFarm.Steam;
 using ArchiSteamFarm.Steam.Data;
-using MonkeyItemTransferPlugin.Models;
+using MonkeyTransferPlugin.Models;
 
-namespace MonkeyItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 public sealed class InventoryService {
 	private static readonly IReadOnlyDictionary<string, IReadOnlySet<EAssetType>> ModeMappings = new Dictionary<string, IReadOnlySet<EAssetType>>(StringComparer.OrdinalIgnoreCase) {

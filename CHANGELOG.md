@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to MonkeyItemTransferPlugin will be documented here.
+All notable changes to MonkeyTransferPlugin will be documented here.
 
 ## Unreleased
 
@@ -8,7 +8,7 @@ All notable changes to MonkeyItemTransferPlugin will be documented here.
 - Added Master-only Steam message watches with keyword matching, persistent timeouts, cancellation, console logging and Steam notifications.
 
 ### Changed
-- Renamed the repository and plugin identity from UniqueItemTransferPlugin to MonkeyItemTransferPlugin. Replace the old DLL when upgrading; existing whitelist and alias files remain compatible.
+- Renamed the repository and plugin identity from UniqueItemTransferPlugin to MonkeyTransferPlugin. Replace the old DLL when upgrading; existing whitelist and alias files remain compatible.
 
 ## [3.1.0] — 2026-12-03
 

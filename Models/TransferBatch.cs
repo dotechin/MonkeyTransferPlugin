@@ -1,6 +1,6 @@
 using ArchiSteamFarm.Steam.Data;
 
-namespace MonkeyItemTransferPlugin.Models;
+namespace MonkeyTransferPlugin.Models;
 
 public sealed class TransferBatch {
 	public required int BatchNumber { get; init; }

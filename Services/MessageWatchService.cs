@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace MonkeyItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 internal sealed class MessageWatch {
 	public Guid Id { get; set; }

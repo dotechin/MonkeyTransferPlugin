@@ -4,9 +4,9 @@ using System.Text.Json;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Steam;
 using SteamKit2;
-using MonkeyItemTransferPlugin.Models;
+using MonkeyTransferPlugin.Models;
 
-namespace MonkeyItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 public sealed class TransferService {
 	private const string UniqueCommand = "unique";
@@ -35,7 +35,7 @@ public sealed class TransferService {
 	private readonly MessageWatchService watchService;
 
 	private TransferService() {
-		string? pluginDirectory = Path.GetDirectoryName(typeof(MonkeyItemTransferPlugin).Assembly.Location);
+		string? pluginDirectory = Path.GetDirectoryName(typeof(MonkeyTransferPlugin).Assembly.Location);
 		pluginDirectory = string.IsNullOrEmpty(pluginDirectory) ? AppContext.BaseDirectory : pluginDirectory;
 		Directory.CreateDirectory(pluginDirectory);
 		whitelistService = new WhitelistService(Path.Combine(pluginDirectory, "item-whitelist.json"));
@@ -171,7 +171,7 @@ public sealed class TransferService {
 
 		foreach (TransferBatch batch in request.Batches) {
 			try {
-				(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: batch.ToAssets(), token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(MonkeyItemTransferPlugin)} {request.TransferId} batch {batch.BatchNumber}/{request.BatchCount}", forcedSingleOffer: true, itemsPerTrade: BatchingService.SafeBatchLimit).ConfigureAwait(false);
+				(bool success, HashSet<ulong>? offerIds, HashSet<ulong>? mobileOffersRequiringApproval) = await sourceBot.ArchiWebHandler.SendTradeOffer(targetBot.SteamID, itemsToGive: batch.ToAssets(), token: string.IsNullOrEmpty(tradeToken) ? null : tradeToken, customMessage: $"{nameof(MonkeyTransferPlugin)} {request.TransferId} batch {batch.BatchNumber}/{request.BatchCount}", forcedSingleOffer: true, itemsPerTrade: BatchingService.SafeBatchLimit).ConfigureAwait(false);
 
 				if (!success) {
 					return requestingBot.Commands.FormatBotResponse($"Transfer {request.TransferId} failed while sending batch {batch.BatchNumber}/{request.BatchCount}. Sent batches: {completedBatchCount}. Trade offers: {(tradeOfferIds.Count > 0 ? string.Join(", ", tradeOfferIds) : "none")}{BuildMobileApprovalSummarySuffix(mobileApprovalOfferIds)}{BuildWhitelistSummarySuffix(request)}");

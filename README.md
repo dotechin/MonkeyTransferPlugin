@@ -1,6 +1,6 @@
-# MonkeyItemTransferPlugin
+# MonkeyTransferPlugin
 
-MonkeyItemTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
+MonkeyTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam Community items (app **753**, context **6**) from one ASF bot to another.
 
 ## Features
 
@@ -64,7 +64,7 @@ Watches are stored in `message-watches.json` next to the plugin DLL and survive 
 
 ### Migrating from UniqueItemTransferPlugin
 
-Stop ASF, remove the old `UniqueItemTransferPlugin.dll` and its `.deps.json` from the plugin directory, and install `MonkeyItemTransferPlugin.dll` and its `.deps.json` there. Do not load both versions. Keep `item-whitelist.json` and `command-aliases.json` in that same directory to retain existing data, then restart ASF. Back up these files before moving them to a different directory.
+Stop ASF, remove the old `UniqueItemTransferPlugin.dll` and its `.deps.json` from the plugin directory, and install `MonkeyTransferPlugin.dll` and its `.deps.json` there. Do not load both versions. Keep `item-whitelist.json` and `command-aliases.json` in that same directory to retain existing data, then restart ASF. Back up these files before moving them to a different directory.
 
 ### `unique <bot1> <bot2> [modes] [--force]`
 

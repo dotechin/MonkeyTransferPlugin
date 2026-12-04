@@ -16,6 +16,6 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Restore
-        run: dotnet restore MonkeyItemTransferPlugin.csproj
+        run: dotnet restore MonkeyTransferPlugin.csproj
       - name: Build
-        run: dotnet build MonkeyItemTransferPlugin.csproj -c Release --no-restore
+        run: dotnet build MonkeyTransferPlugin.csproj -c Release --no-restore

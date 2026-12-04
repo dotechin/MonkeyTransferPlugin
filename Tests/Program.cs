@@ -1,6 +1,6 @@
 using System.Text.Json;
 using ArchiSteamFarm.Steam;
-using MonkeyItemTransferPlugin.Services;
+using MonkeyTransferPlugin.Services;
 
 string directory = Path.Combine(Path.GetTempPath(), $"unique-alias-tests-{Guid.NewGuid():N}");
 Directory.CreateDirectory(directory);

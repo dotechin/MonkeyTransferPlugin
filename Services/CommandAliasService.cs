@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ArchiSteamFarm.Steam;
 
-namespace MonkeyItemTransferPlugin.Services;
+namespace MonkeyTransferPlugin.Services;
 
 internal sealed class CommandAliasService {
 	// ASF 7.0.0.11 built-in command names; unknown commands are sent to plugins by ASF.
