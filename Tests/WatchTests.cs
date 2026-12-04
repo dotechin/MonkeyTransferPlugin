@@ -52,6 +52,8 @@ internal static class WatchTests {
 			Check(await service.CancelAsync(active.Id), "Watch can be cancelled.");
 			Check(!await service.CancelAsync(active.Id), "Cancelled watch cannot be cancelled twice.");
 
+			await TestRecurringAsync(path);
+
 			File.WriteAllText(path, "invalid");
 			try {
 				await service.ListAsync();
@@ -62,6 +64,94 @@ internal static class WatchTests {
 		} finally {
 			File.Delete(path);
 		}
+	}
+
+	private static async Task TestRecurringAsync(string path) {
+		DateTimeOffset now = DateTimeOffset.UtcNow;
+		MessageWatchService service = new(path, () => now);
+		MessageWatch watch = new() {
+			Id = Guid.NewGuid(), BotName = "MAIN", SenderSteamID = 123, NotifySteamID = 456,
+			IntervalMinutes = 60, ReplyTimeoutMinutes = 5, Message = "!checkemoticons",
+			Pattern = @"(?<count>[0-9][0-9,]*)\s+you\s+don't\s+own\.", Comparison = "gt", Threshold = 0
+		};
+		string zero = "Emoticon(s) — 16,128\n └── 0 you don't own. I haven't any emoticon at my inventory you don't own yet.";
+		string positive = "Emoticon(s) — 16,131\n └── 3 you don't own. I have 3 Emoticon(s) you don't own yet.";
+		int sends = 0;
+		int timeouts = 0;
+		Task<WatchSendResult> Send(MessageWatch sent) {
+			Check(sent.Message == "!checkemoticons", "Scheduled message must persist.");
+			sends++;
+			return Task.FromResult(WatchSendResult.Sent);
+		}
+		void Timeout(MessageWatch _) => timeouts++;
+
+		await service.AddRecurringAsync(watch);
+		try {
+			await service.SendAndWatchAsync(CreateWatch(), () => throw new Exception("Must not send."));
+			throw new Exception("A one-time watch overlapped a recurring watch.");
+		} catch (InvalidOperationException) { }
+		await service.RunDueAsync(Send, Timeout);
+		Check(sends == 1, "The first check is due immediately.");
+		service = new MessageWatchService(path, () => now);
+		await service.RunDueAsync(Send, Timeout);
+		Check(sends == 1, "An outstanding check survives restart and cannot overlap.");
+		Check(await service.MatchAsync("MAIN", 123, "unrelated") == null, "Unrelated replies must not consume the check.");
+		Check(await service.MatchAsync("MAIN", 123, zero) == null, "Zero must not notify despite the larger inventory total.");
+		Check(await service.MatchAsync("MAIN", 123, positive) == null, "Only the first matching reply is evaluated per check.");
+		await service.RunDueAsync(Send, Timeout);
+		Check(sends == 1, "A completed check must wait for the next interval.");
+
+		now = now.AddMinutes(60);
+		await service.RunDueAsync(Send, Timeout);
+		Check(sends == 2, "A new check runs at the next interval.");
+		Check(await service.MatchAsync("MAIN", 123, positive, (uint) now.AddMinutes(-1).ToUnixTimeSeconds()) == null, "Old replies must not trigger a new check.");
+		Check(await service.MatchAsync("MAIN", 123, positive) != null, "A positive missing-item count notifies.");
+		Check(await service.MatchAsync("MAIN", 123, positive) == null, "A check cannot notify twice.");
+
+		now = now.AddMinutes(60);
+		await service.RunDueAsync(Send, Timeout);
+		now = now.AddMinutes(5);
+		await service.RunDueAsync(Send, Timeout);
+		Check(timeouts == 1 && sends == 3, "A timeout is reported without starting another check early.");
+		service = new MessageWatchService(path, () => now);
+		now = now.AddMinutes(55);
+		await service.RunDueAsync(_ => { sends++; return Task.FromResult(WatchSendResult.Failed); }, Timeout);
+		Check(sends == 4 && !(await service.ListAsync()).Single().AwaitingReply, "Failed sends leave the schedule but no active reply window.");
+		await service.RunDueAsync(Send, Timeout);
+		Check(sends == 4, "Failed sends retry at the next interval.");
+		now = now.AddMinutes(60);
+		await service.RunDueAsync(Send, Timeout);
+		Check(await service.MatchAsync("MAIN", 123, "1,234 you don't own.") != null, "Thousands separators are supported.");
+		now = now.AddMinutes(60);
+		await service.RunDueAsync(_ => { sends++; return Task.FromResult(WatchSendResult.BotUnavailable); }, Timeout);
+		now = now.AddMinutes(1);
+		await service.RunDueAsync(Send, Timeout);
+		Check(await service.MatchAsync("MAIN", 123, positive) != null, "An unavailable bot is retried after one minute.");
+		Check(await service.CancelAsync(watch.Id) && (await service.ListAsync()).Count == 0, "Cancelling removes the recurring schedule.");
+
+		foreach ((string comparison, string reply, bool expected) in new[] {
+			("gte", "2.5", true), ("eq", "2.5", true), ("ne", "2.5", false),
+			("lt", "-1", true), ("lte", "2.5", true)
+		}) {
+			MessageWatch numeric = new() {
+				Id = Guid.NewGuid(), BotName = "MAIN", SenderSteamID = 123, NotifySteamID = 456,
+				IntervalMinutes = 1, ReplyTimeoutMinutes = 1, Message = "!checkemoticons",
+				Pattern = @"(?<count>[-0-9.]+)", Comparison = comparison, Threshold = 2.5m
+			};
+			await service.AddRecurringAsync(numeric);
+			await service.RunDueAsync(Send, Timeout);
+			Check((await service.MatchAsync("MAIN", 123, reply) != null) == expected, $"Comparison {comparison} should evaluate the captured number.");
+			await service.CancelAsync(numeric.Id);
+		}
+
+		try {
+			MessageWatchService.ValidateRule("no-capture", "gt");
+			throw new Exception("A pattern without a count capture was accepted.");
+		} catch (ArgumentException) { }
+		try {
+			MessageWatchService.ValidateRule("(?<count>\\d+)", "invalid");
+			throw new Exception("An invalid comparison was accepted.");
+		} catch (ArgumentException) { }
 	}
 
 	private static MessageWatch CreateWatch() => new() {
