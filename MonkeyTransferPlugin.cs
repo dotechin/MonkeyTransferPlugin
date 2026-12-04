@@ -20,6 +20,7 @@ public sealed class MonkeyTransferPlugin : IPlugin, IBotCommand, IBotSteamClient
 
 	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		ASF.ArchiLogger.LogGenericInfo($"{nameof(MonkeyTransferPlugin)} v{Version} loaded.");
+		TransferService.Instance.StartWatchScheduler();
 
 		return Task.CompletedTask;
 	}

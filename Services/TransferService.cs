@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using ArchiSteamFarm.Core;
@@ -18,6 +19,7 @@ public sealed class TransferService {
 	private const string AliasListCommand = "mktaliaslist";
 	private const string AliasRemoveCommand = "mktaliasremove";
 	private const string WatchCommand = "monkeywatch";
+	private const string WatchRepeatCommand = "monkeywatchrepeat";
 	private const string WatchListCommand = "monkeywatchlist";
 	private const string WatchCancelCommand = "monkeywatchcancel";
 	private const int WlListPageSize = 20;
@@ -84,7 +86,7 @@ public sealed class TransferService {
 			WlRemoveCommand => HandleWlRemove(bot, access, args),
 			WlClearCommand => HandleWlClear(bot, access, args),
 			AliasAddCommand or AliasListCommand or AliasRemoveCommand => HandleAliasCommand(bot, access, command, args),
-			WatchCommand or WatchListCommand or WatchCancelCommand => await HandleWatchCommandAsync(bot, access, command, args, cancellationToken).ConfigureAwait(false),
+			WatchCommand or WatchRepeatCommand or WatchListCommand or WatchCancelCommand => await HandleWatchCommandAsync(bot, access, command, args, cancellationToken).ConfigureAwait(false),
 			MaxedTransferService.MaxedTransferCommand => await MaxedTransferService.Instance.HandleMaxedTransferAsync(bot, access, args).ConfigureAwait(false),
 			_ => null
 		};
@@ -197,9 +199,39 @@ public sealed class TransferService {
 
 	private static bool IsPluginTargetCommand(string command) => command is UniqueCommand or WlAddCommand or WlListCommand or WlRemoveCommand or WlClearCommand or MaxedTransferService.MaxedTransferCommand;
 
-	private static bool IsTargetCommand(string command) => IsPluginTargetCommand(command) || command is WatchCommand or WatchListCommand or WatchCancelCommand || CommandAliasService.IsAsfCommand(command);
+	private static bool IsTargetCommand(string command) => IsPluginTargetCommand(command) || command is WatchCommand or WatchRepeatCommand or WatchListCommand or WatchCancelCommand || CommandAliasService.IsAsfCommand(command);
 
-	private static bool IsKnownCommand(string command) => IsPluginTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand or WatchCommand or WatchListCommand or WatchCancelCommand;
+	private static bool IsKnownCommand(string command) => IsPluginTargetCommand(command) || command is AliasAddCommand or AliasListCommand or AliasRemoveCommand or WatchCommand or WatchRepeatCommand or WatchListCommand or WatchCancelCommand;
+
+	internal void StartWatchScheduler() => _ = WatchSchedulerAsync();
+
+	private async Task WatchSchedulerAsync() {
+		using PeriodicTimer timer = new(TimeSpan.FromSeconds(15));
+		do {
+			try {
+				await RunDueWatchesAsync().ConfigureAwait(false);
+			} catch (Exception exception) {
+				ASF.ArchiLogger.LogGenericWarningException(exception);
+			}
+		} while (await timer.WaitForNextTickAsync().ConfigureAwait(false));
+	}
+
+	private Task RunDueWatchesAsync() => watchService.RunDueAsync(async watch => {
+		if (!TryGetBot(watch.BotName, out Bot? sender) || sender == null || !sender.IsConnectedAndLoggedOn) {
+			ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: sending bot {watch.BotName} is unavailable; retrying in one minute.");
+			return WatchSendResult.BotUnavailable;
+		}
+		try {
+			if (await sender.SendMessage(watch.SenderSteamID, watch.Message).ConfigureAwait(false)) {
+				return WatchSendResult.Sent;
+			}
+			ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: sending failed; retrying at the next interval.");
+		} catch (Exception exception) {
+			ASF.ArchiLogger.LogGenericWarningException(exception);
+			ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: sending failed; retrying at the next interval.");
+		}
+		return WatchSendResult.Failed;
+	}, watch => ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: reply timed out."));
 
 	private async Task<string?> HandleWatchCommandAsync(Bot bot, EBotUserAccess access, string command, string[] args, CancellationToken cancellationToken) {
 		if (access < EBotUserAccess.Master) {
@@ -213,7 +245,9 @@ public sealed class TransferService {
 				}
 				List<MessageWatch> watches = await watchService.ListAsync().ConfigureAwait(false);
 				return bot.Commands.FormatBotResponse(watches.Count == 0 ? "No active message watches." :
-					"Active message watches:\n" + string.Join("\n", watches.Select(static watch => $"{watch.Id} | {watch.BotName} | sender={watch.SenderSteamID} | notify={watch.NotifySteamID} | expires={watch.ExpiresAt:O} | keywords={string.Join(",", watch.Keywords)}")));
+					"Active message watches:\n" + string.Join("\n", watches.Select(static watch => watch.IntervalMinutes > 0
+						? $"{watch.Id} | {watch.BotName} | sender={watch.SenderSteamID} | notify={watch.NotifySteamID} | interval={watch.IntervalMinutes}m | timeout={watch.ReplyTimeoutMinutes}m | next={watch.NextRunAt:O} | awaiting={watch.AwaitingReply} | pattern={watch.Pattern} | {watch.Comparison} {watch.Threshold.ToString(CultureInfo.InvariantCulture)}"
+						: $"{watch.Id} | {watch.BotName} | sender={watch.SenderSteamID} | notify={watch.NotifySteamID} | expires={watch.ExpiresAt:O} | keywords={string.Join(",", watch.Keywords)}")));
 			}
 
 			if (command == WatchCancelCommand) {
@@ -221,6 +255,26 @@ public sealed class TransferService {
 					return bot.Commands.FormatBotResponse($"Usage: {WatchCancelCommand} <watch-id>");
 				}
 				return bot.Commands.FormatBotResponse(await watchService.CancelAsync(id).ConfigureAwait(false) ? $"Watch {id} cancelled." : $"Watch {id} not found.");
+			}
+
+			if (command == WatchRepeatCommand) {
+				if (args.Length < 10 || !ulong.TryParse(args[2], out ulong recipientID) || !new SteamID(recipientID).IsIndividualAccount ||
+					!ulong.TryParse(args[3], out ulong notificationID) || !new SteamID(notificationID).IsIndividualAccount ||
+					!int.TryParse(args[4], out int interval) || !int.TryParse(args[5], out int timeout) ||
+					!decimal.TryParse(args[8], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal threshold)) {
+					return bot.Commands.FormatBotResponse($"Usage: {WatchRepeatCommand} <bot> <recipient-steamid64> <notify-steamid64> <interval-minutes> <timeout-minutes> <pattern> <gt|gte|eq|ne|lt|lte> <number> <message...>");
+				}
+				if (!TryGetBot(args[1], out Bot? repeatBot) || repeatBot == null || !repeatBot.IsConnectedAndLoggedOn) {
+					return bot.Commands.FormatBotResponse("The sending bot was not found or is not connected.");
+				}
+				MessageWatch repeat = new() {
+					Id = Guid.NewGuid(), BotName = repeatBot.BotName, SenderSteamID = recipientID, NotifySteamID = notificationID,
+					IntervalMinutes = interval, ReplyTimeoutMinutes = timeout, Pattern = args[6], Comparison = args[7].ToLowerInvariant(),
+					Threshold = threshold, Message = string.Join(" ", args.Skip(9))
+				};
+				await watchService.AddRecurringAsync(repeat).ConfigureAwait(false);
+				await RunDueWatchesAsync().ConfigureAwait(false);
+				return bot.Commands.FormatBotResponse($"Recurring watch {repeat.Id} created. Check logs if sending fails.");
 			}
 
 			if (args.Length < 7 || !ulong.TryParse(args[2], out ulong senderID) || !new SteamID(senderID).IsIndividualAccount ||
@@ -245,7 +299,7 @@ public sealed class TransferService {
 			};
 			bool sent = await watchService.SendAndWatchAsync(watch, () => senderBot.SendMessage(senderID, string.Join(" ", args.Skip(6)), cancellationToken)).ConfigureAwait(false);
 			return bot.Commands.FormatBotResponse(sent ? $"Message sent. Watch {watch.Id} expires at {watch.ExpiresAt:O}." : "Failed to send the message; no watch was created. Steam may have sent part of a multi-part message.");
-		} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
+		} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException) {
 			bot.ArchiLogger.LogGenericWarningException(exception);
 			return bot.Commands.FormatBotResponse($"Message watch failed: {exception.Message}");
 		}
@@ -347,6 +401,7 @@ public sealed class TransferService {
 			.AppendLine()
 			.AppendLine("=== Steam message watches (Master only) ===")
 			.AppendLine($"  {WatchCommand} <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>")
+			.AppendLine($"  {WatchRepeatCommand} <bot> <recipient-steamid64> <notify-steamid64> <interval-minutes> <timeout-minutes> <pattern> <gt|gte|eq|ne|lt|lte> <number> <message...>")
 			.AppendLine($"  {WatchListCommand}")
 			.AppendLine($"  {WatchCancelCommand} <watch-id>")
 			.AppendLine()
