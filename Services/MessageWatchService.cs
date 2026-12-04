@@ -32,6 +32,15 @@ internal sealed class MessageWatchService {
 	private readonly string path;
 	private readonly SemaphoreSlim gate = new(1, 1);
 	private readonly Func<DateTimeOffset> clock;
+	private readonly Dictionary<(string Bot, ulong Sender), PendingSend> pendingSends = new();
+
+	private sealed class PendingSend(Guid watchId) {
+		internal Guid WatchId { get; } = watchId;
+		internal TaskCompletionSource<bool> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		internal int Replies { get; set; }
+	}
+
+	private static (string Bot, ulong Sender) Key(string bot, ulong sender) => (bot.ToUpperInvariant(), sender);
 
 	internal MessageWatchService(string path, Func<DateTimeOffset>? clock = null) {
 		this.path = path;
@@ -61,7 +70,8 @@ internal sealed class MessageWatchService {
 		await gate.WaitAsync().ConfigureAwait(false);
 		try {
 			List<MessageWatch> watches = Load();
-			if (watches.Any(existing => IsActive(existing) && existing.BotName.Equals(watch.BotName, StringComparison.OrdinalIgnoreCase) && existing.SenderSteamID == watch.SenderSteamID)) {
+			if (pendingSends.ContainsKey(Key(watch.BotName, watch.SenderSteamID)) ||
+				watches.Any(existing => IsActive(existing) && existing.BotName.Equals(watch.BotName, StringComparison.OrdinalIgnoreCase) && existing.SenderSteamID == watch.SenderSteamID)) {
 				throw new InvalidOperationException("An active watch already exists for that bot and user.");
 			}
 			watch.NextRunAt = clock();
@@ -73,15 +83,19 @@ internal sealed class MessageWatchService {
 	}
 
 	internal async Task RunDueAsync(Func<MessageWatch, Task<WatchSendResult>> send, Action<MessageWatch> onTimeout) {
+		List<MessageWatch> due = [];
+		List<MessageWatch> timedOut = [];
 		await gate.WaitAsync().ConfigureAwait(false);
 		try {
 			List<MessageWatch> watches = Load();
 			foreach (MessageWatch watch in watches.Where(static watch => watch.IntervalMinutes > 0)) {
+				if (pendingSends.ContainsKey(Key(watch.BotName, watch.SenderSteamID))) {
+					continue;
+				}
 				DateTimeOffset now = clock();
 				if (watch.AwaitingReply && watch.ExpiresAt <= now) {
 					watch.AwaitingReply = false;
-					Save(watches);
-					onTimeout(watch);
+					timedOut.Add(watch);
 				}
 				if (watch.AwaitingReply || watch.NextRunAt > now) {
 					continue;
@@ -91,20 +105,64 @@ internal sealed class MessageWatchService {
 				watch.ExpiresAt = now.AddMinutes(watch.ReplyTimeoutMinutes);
 				watch.NextRunAt = now.AddMinutes(watch.IntervalMinutes);
 				watch.AwaitingReply = true;
+				due.Add(watch);
+			}
+			if (due.Count > 0 || timedOut.Count > 0) {
 				Save(watches);
-				try {
-					WatchSendResult result = await send(watch).ConfigureAwait(false);
-					if (result != WatchSendResult.Sent) {
-						watch.AwaitingReply = false;
-						if (result == WatchSendResult.BotUnavailable) {
-							watch.NextRunAt = clock().AddMinutes(1);
+			}
+			foreach (MessageWatch watch in due) {
+				pendingSends.Add(Key(watch.BotName, watch.SenderSteamID), new PendingSend(watch.Id));
+			}
+		} finally {
+			gate.Release();
+		}
+		Task sends = Task.WhenAll(due.Select(watch => SendRecurringAsync(watch, send)));
+		try {
+			foreach (MessageWatch watch in timedOut) {
+				onTimeout(watch);
+			}
+		} finally {
+			await sends.ConfigureAwait(false);
+		}
+	}
+
+	private bool IsActive(MessageWatch watch) => watch.IntervalMinutes > 0 || watch.ExpiresAt > clock();
+
+	private async Task SendRecurringAsync(MessageWatch watch, Func<MessageWatch, Task<WatchSendResult>> send) {
+		WatchSendResult result = WatchSendResult.Failed;
+		try {
+			result = await send(watch).ConfigureAwait(false);
+		} finally {
+			await FinishSendAsync(watch, result).ConfigureAwait(false);
+		}
+	}
+
+	private async Task FinishSendAsync(MessageWatch watch, WatchSendResult result) {
+		await gate.WaitAsync().ConfigureAwait(false);
+		try {
+			PendingSend pending = pendingSends[Key(watch.BotName, watch.SenderSteamID)];
+			bool sent = false;
+			try {
+				if (result != WatchSendResult.Sent) {
+					List<MessageWatch> watches = Load();
+					MessageWatch? current = watches.Find(existing => existing.Id == watch.Id);
+					if (current != null) {
+						if (current.IntervalMinutes == 0) {
+							watches.Remove(current);
+						} else {
+							current.AwaitingReply = false;
+							if (result == WatchSendResult.BotUnavailable) {
+								current.NextRunAt = clock().AddMinutes(1);
+							}
 						}
 						Save(watches);
 					}
-				} catch {
-					watch.AwaitingReply = false;
-					Save(watches);
-					throw;
+				}
+				sent = result == WatchSendResult.Sent;
+			} finally {
+				pending.Completion.TrySetResult(sent);
+				if (pending.Replies == 0) {
+					pendingSends.Remove(Key(watch.BotName, watch.SenderSteamID));
 				}
 			}
 		} finally {
@@ -112,47 +170,58 @@ internal sealed class MessageWatchService {
 		}
 	}
 
-	private bool IsActive(MessageWatch watch) => watch.IntervalMinutes > 0 || watch.ExpiresAt > clock();
-
 	internal async Task<bool> SendAndWatchAsync(MessageWatch watch, Func<Task<bool>> send) {
 		await gate.WaitAsync().ConfigureAwait(false);
 		try {
 			List<MessageWatch> watches = Load();
-			if (watches.Any(existing => IsActive(existing) && existing.BotName.Equals(watch.BotName, StringComparison.OrdinalIgnoreCase) && existing.SenderSteamID == watch.SenderSteamID)) {
+			if (pendingSends.ContainsKey(Key(watch.BotName, watch.SenderSteamID)) ||
+				watches.Any(existing => IsActive(existing) && existing.BotName.Equals(watch.BotName, StringComparison.OrdinalIgnoreCase) && existing.SenderSteamID == watch.SenderSteamID)) {
 				throw new InvalidOperationException("An active watch already exists for that bot and user.");
 			}
 
 			watches.RemoveAll(existing => !IsActive(existing));
 			watches.Add(watch);
 			Save(watches);
-			bool sent;
-			try {
-				sent = await send().ConfigureAwait(false);
-			} catch {
-				watches.Remove(watch);
-				Save(watches);
-				throw;
-			}
-
-			if (!sent) {
-				watches.Remove(watch);
-				Save(watches);
-			}
-
-			return sent;
+			pendingSends.Add(Key(watch.BotName, watch.SenderSteamID), new PendingSend(watch.Id));
 		} finally {
 			gate.Release();
+		}
+		bool sent = false;
+		try {
+			sent = await send().ConfigureAwait(false);
+			return sent;
+		} finally {
+			await FinishSendAsync(watch, sent ? WatchSendResult.Sent : WatchSendResult.Failed).ConfigureAwait(false);
 		}
 	}
 
 	internal async Task<MessageWatch?> MatchAsync(string botName, ulong senderSteamID, string message, uint serverTimestamp = 0) {
+		DateTimeOffset receivedAt = clock();
+		(string Bot, ulong Sender) key = Key(botName, senderSteamID);
+		PendingSend? pending;
 		await gate.WaitAsync().ConfigureAwait(false);
 		try {
+			pendingSends.TryGetValue(key, out pending);
+			if (pending != null) {
+				pending.Replies++;
+			}
+		} finally {
+			gate.Release();
+		}
+		if (pending != null) {
+			await pending.Completion.Task.ConfigureAwait(false);
+		}
+		await gate.WaitAsync().ConfigureAwait(false);
+		try {
+			if (pending != null && !pending.Completion.Task.Result) {
+				return null;
+			}
 			List<MessageWatch> watches = Load();
 			MessageWatch? match = watches.FirstOrDefault(watch =>
-				(watch.IntervalMinutes == 0 || watch.AwaitingReply) && watch.ExpiresAt > clock() &&
+				(watch.IntervalMinutes == 0 || watch.AwaitingReply) && watch.ExpiresAt > receivedAt &&
 				watch.BotName.Equals(botName, StringComparison.OrdinalIgnoreCase) &&
 				watch.SenderSteamID == senderSteamID &&
+				(pending == null || watch.Id == pending.WatchId) &&
 				(serverTimestamp == 0 || serverTimestamp >= watch.StartedAt.ToUnixTimeSeconds()));
 			if (match != null) {
 				if (match.IntervalMinutes == 0) {
@@ -188,6 +257,9 @@ internal sealed class MessageWatchService {
 
 			return match;
 		} finally {
+			if (pending != null && --pending.Replies == 0 && pending.Completion.Task.IsCompleted) {
+				pendingSends.Remove(key);
+			}
 			gate.Release();
 		}
 	}

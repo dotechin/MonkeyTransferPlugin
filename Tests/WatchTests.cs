@@ -53,6 +53,7 @@ internal static class WatchTests {
 			Check(!await service.CancelAsync(active.Id), "Cancelled watch cannot be cancelled twice.");
 
 			await TestRecurringAsync(path);
+			await TestConcurrentSendsAsync(path);
 
 			File.WriteAllText(path, "invalid");
 			try {
@@ -64,6 +65,73 @@ internal static class WatchTests {
 		} finally {
 			File.Delete(path);
 		}
+	}
+
+	private static async Task TestConcurrentSendsAsync(string path) {
+		DateTimeOffset now = DateTimeOffset.UtcNow;
+		MessageWatchService service = new(path, () => now);
+		MessageWatch first = new() {
+			Id = Guid.NewGuid(), BotName = "MAIN", SenderSteamID = 123, NotifySteamID = 456,
+			IntervalMinutes = 60, ReplyTimeoutMinutes = 1, Message = "!check",
+			Pattern = @"(?<count>\d+)", Comparison = "gt", Threshold = 0
+		};
+		MessageWatch slow = new() {
+			Id = Guid.NewGuid(), BotName = "MAIN", SenderSteamID = 124, NotifySteamID = 456,
+			IntervalMinutes = 60, ReplyTimeoutMinutes = 1, Message = "!check",
+			Pattern = @"(?<count>\d+)", Comparison = "gt", Threshold = 0
+		};
+		await service.AddRecurringAsync(slow);
+		await service.AddRecurringAsync(first);
+		TaskCompletionSource<bool> slowStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		TaskCompletionSource<WatchSendResult> finishSlow = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		Task batch = service.RunDueAsync(watch => {
+			if (watch.Id == slow.Id) {
+				slowStarted.SetResult(true);
+				return finishSlow.Task;
+			}
+			return Task.FromResult(WatchSendResult.Sent);
+		}, _ => { });
+		await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		Check(await service.MatchAsync("MAIN", 123, "3").WaitAsync(TimeSpan.FromSeconds(5)) != null,
+			"A slow send must not block a timely reply to another watch.");
+		MessageWatch oneTime = CreateWatch();
+		oneTime.SenderSteamID = 125;
+		Check(await service.SendAndWatchAsync(oneTime, () => Task.FromResult(true)).WaitAsync(TimeSpan.FromSeconds(5)), "Other sends must not be blocked.");
+		Check(await service.MatchAsync("MAIN", 125, "yes").WaitAsync(TimeSpan.FromSeconds(5)) != null, "One-time replies must not be blocked.");
+
+		Task<MessageWatch?> early = service.MatchAsync("MAIN", 124, "3");
+		Check(!early.IsCompleted, "A reply for an in-flight send waits for its result.");
+		now = now.AddMinutes(2);
+		await service.RunDueAsync(_ => throw new Exception("In-flight sends must not overlap."), _ => { }).WaitAsync(TimeSpan.FromSeconds(5));
+		finishSlow.SetResult(WatchSendResult.Sent);
+		await batch.WaitAsync(TimeSpan.FromSeconds(5));
+		Check(await early.WaitAsync(TimeSpan.FromSeconds(5)) != null, "A reply received before expiry remains valid while its send completes.");
+		Check((await service.ListAsync()).Count == 2, "Concurrent sends and matches preserve other persisted watches.");
+		await service.CancelAsync(first.Id);
+		await service.CancelAsync(slow.Id);
+
+		await service.AddRecurringAsync(slow);
+		TaskCompletionSource<bool> failedStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		TaskCompletionSource<WatchSendResult> finishFailure = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		Task failedBatch = service.RunDueAsync(_ => {
+			failedStarted.SetResult(true);
+			return finishFailure.Task;
+		}, _ => { });
+		await failedStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		Task<MessageWatch?> failedReply = service.MatchAsync("MAIN", 124, "3");
+		Check(await service.CancelAsync(slow.Id).WaitAsync(TimeSpan.FromSeconds(5)), "Cancellation must not wait for a network send.");
+		try {
+			await service.AddRecurringAsync(slow);
+			throw new Exception("A replacement was accepted while the cancelled send was in flight.");
+		} catch (InvalidOperationException) { }
+		MessageWatch replacement = CreateWatch();
+		replacement.SenderSteamID = 126;
+		await service.SendAndWatchAsync(replacement, () => Task.FromResult(true));
+		finishFailure.SetResult(WatchSendResult.Failed);
+		await failedBatch.WaitAsync(TimeSpan.FromSeconds(5));
+		Check(await failedReply.WaitAsync(TimeSpan.FromSeconds(5)) == null, "A failed send cannot trigger a notification.");
+		Check((await service.ListAsync()).Single().Id == replacement.Id, "Failed send cleanup must not resurrect a cancelled watch or overwrite unrelated changes.");
+		await service.CancelAsync(replacement.Id);
 	}
 
 	private static async Task TestRecurringAsync(string path) {
