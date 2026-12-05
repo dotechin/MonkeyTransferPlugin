@@ -5,6 +5,7 @@ using System.Text.Json;
 using ArchiSteamFarm.Core;
 using ArchiSteamFarm.Steam;
 using SteamKit2;
+using SteamKit2.Internal;
 using MonkeyTransferPlugin.Models;
 
 namespace MonkeyTransferPlugin.Services;
@@ -222,7 +223,7 @@ public sealed class TransferService {
 			return WatchSendResult.BotUnavailable;
 		}
 		try {
-			if (await sender.SendMessage(watch.SenderSteamID, watch.Message).ConfigureAwait(false)) {
+			if (await SendCommandMessageAsync(sender, watch.SenderSteamID, watch.Message).ConfigureAwait(false)) {
 				return WatchSendResult.Sent;
 			}
 			ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: sending failed; retrying at the next interval.");
@@ -232,6 +233,33 @@ public sealed class TransferService {
 		}
 		return WatchSendResult.Failed;
 	}, watch => ASF.ArchiLogger.LogGenericWarning($"Message watch {watch.Id}: reply timed out."));
+
+	// Bot.SendMessage prepends ASF's SteamMessagePrefix ("/me " by default), which makes other bots see "/me <command>".
+	private static async Task<bool> SendCommandMessageAsync(Bot bot, ulong steamID, string message) {
+		if (!bot.IsConnectedAndLoggedOn || Encoding.UTF8.GetByteCount(message) > 1900) {
+			return false;
+		}
+
+		SteamUnifiedMessages? unifiedMessages = RawMessageHandler.GetClient(bot)?.GetHandler<SteamUnifiedMessages>();
+		if (unifiedMessages == null) {
+			return false;
+		}
+
+		CFriendMessages_SendMessage_Request request = new() {
+			chat_entry_type = (int) EChatEntryType.ChatMsg,
+			contains_bbcode = true,
+			message = message.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal),
+			steamid = steamID
+		};
+
+		try {
+			SteamUnifiedMessages.ServiceMethodResponse<CFriendMessages_SendMessage_Response> response = await unifiedMessages.CreateService<FriendMessages>().SendMessage(request).ToTask().ConfigureAwait(false);
+			return response.Result == EResult.OK;
+		} catch (Exception exception) {
+			bot.ArchiLogger.LogGenericWarningException(exception);
+			return false;
+		}
+	}
 
 	private async Task<string?> HandleWatchCommandAsync(Bot bot, EBotUserAccess access, string command, string[] args, CancellationToken cancellationToken) {
 		if (access < EBotUserAccess.Master) {
@@ -297,7 +325,7 @@ public sealed class TransferService {
 				Id = Guid.NewGuid(), BotName = senderBot.BotName, SenderSteamID = senderID,
 				NotifySteamID = notifyID, StartedAt = now, ExpiresAt = now.AddMinutes(minutes), Keywords = keywords
 			};
-			bool sent = await watchService.SendAndWatchAsync(watch, () => senderBot.SendMessage(senderID, string.Join(" ", args.Skip(6)), cancellationToken)).ConfigureAwait(false);
+			bool sent = await watchService.SendAndWatchAsync(watch, () => SendCommandMessageAsync(senderBot, senderID, string.Join(" ", args.Skip(6)))).ConfigureAwait(false);
 			return bot.Commands.FormatBotResponse(sent ? $"Message sent. Watch {watch.Id} expires at {watch.ExpiresAt:O}." : "Failed to send the message; no watch was created. Steam may have sent part of a multi-part message.");
 		} catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException) {
 			bot.ArchiLogger.LogGenericWarningException(exception);
