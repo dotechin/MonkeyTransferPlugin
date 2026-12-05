@@ -36,7 +36,7 @@ public sealed class MonkeyTransferPlugin : IPlugin, IBotCommand, IBotSteamClient
 	}
 
 	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot, CancellationToken cancellationToken = default) =>
-		Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>(null);
+		Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>([RawMessageHandler.Create(bot)]);
 
 	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager, CancellationToken cancellationToken = default) {
 		callbackManager.SubscribeServiceNotification<FriendMessagesClient, CFriendMessages_IncomingMessage_Notification>(notification => {

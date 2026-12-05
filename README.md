@@ -61,6 +61,8 @@ monkeywatchcancel <watch-id>
 
 For example, `monkeywatch MAIN 76561198000000001 76561198000000002 60 yes,accepted Hello, are you available?` sends the message from `MAIN` to the first Steam ID and watches that user's private replies for 60 minutes. The first reply containing any keyword (case-insensitive substring match) is logged and forwarded to the second Steam ID. List active watches to find the ID needed to cancel one. Specify a timeout from 1 to 525600 minutes and comma-separated single-token keywords.
 
+Messages sent by watches are plain chat messages: ASF's `SteamMessagePrefix` (`/me ` by default) is not added, so other bots receive the command exactly as written. Messages are limited to 1900 bytes and are not split.
+
 Watches are stored in `message-watches.json` next to the plugin DLL. One-time watches survive restarts until matched, cancelled, or expired. Only one active watch per bot and recipient is allowed. Messages received while ASF is offline cannot be guaranteed; group messages and outgoing echoes do not trigger watches. Older messages are ignored when Steam supplies a timestamp. Steam's friendship, account and messaging restrictions apply. A failed notification is logged, but is not retried; a one-time watch ends on the first match. A partially sent message can still reach the recipient if Steam fails during sending. If ASF stops during sending, the persisted watch may remain even if the message was not delivered. Protect the watch file and ASF logs, as they contain Steam IDs, keywords and potentially message content.
 
 #### Recurring numeric watches
