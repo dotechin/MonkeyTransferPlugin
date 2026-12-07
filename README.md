@@ -19,6 +19,29 @@ MonkeyTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam C
 - `maxedtransfer` moves spare non-foil trading cards from maxed (level 5) badges to another bot
 - Logs inventory and transfer failures through ASF logging
 
+## Commands
+
+All plugin commands require **Master** access.
+
+| Area | Command | Description |
+|---|---|---|
+| Transfer | `mkt <bot1> <bot2> [modes] [--force]` | Send eligible unique items from one bot to another. |
+| Transfer | `maxedtransfer [BotA] [BotB]` | Send non-foil cards from maxed badges; defaults `BotA` to the bot receiving the command. |
+| Whitelist | `mktwladd <botname> [modes]` | Add matching tradable inventory items to the whitelist. |
+| Whitelist | `mktwlist [page]` | Browse whitelist entries; also supports `select <index>` and `inventory <botname> [modes]`. |
+| Whitelist | `mktwlist inventory [show\|current\|next\|prev\|apply\|cancel]` | View or manage an active IPC inventory session; `toggle <index>` changes an item's selection. |
+| Whitelist | `mktwlremove <index\|classID>` | Remove an entry by its displayed index or ClassID. |
+| Whitelist | `mktwlclear [--confirm]` | Clear the whitelist after confirmation. |
+| Aliases | `mktaliasadd <alias> <command> [arguments]` | Create a shortcut for a supported ASF or plugin command. |
+| Aliases | `mktaliaslist` | List saved shortcuts. |
+| Aliases | `mktaliasremove <alias>` | Remove a shortcut. |
+| Message watches | `monkeywatch <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>` | Send a message and watch for keyword matches. |
+| Message watches | `monkeywatchrepeat <bot> <recipient-steamid64> <notify-steamid64> <interval-minutes> <timeout-minutes> <pattern> <gt\|gte\|eq\|ne\|lt\|lte> <number> <message...>` | Send a recurring message and evaluate numeric replies. |
+| Message watches | `monkeywatchlist` | List active watches. |
+| Message watches | `monkeywatchcancel <watch-id>` | Cancel a watch. |
+
+See the documentation below for command behavior, examples, and constraints.
+
 ## Documentation
 
 - [Main commands](docs/main-commands.md)
