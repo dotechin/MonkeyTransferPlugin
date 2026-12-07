@@ -70,10 +70,6 @@ Behavior:
 - If there are no matching cards, a message is returned and nothing is sent
 - Steam rate limits and trade holds apply; failures are reported in the response and nothing is retried automatically
 
-### Whitelist
-
-The whitelist protects matching non-booster items from transfer, even if they match transfer filters. Booster packs are not filtered by the whitelist.
-
 ## Documentation
 
 - [Command aliases](docs/command-aliases.md)
