@@ -1,0 +1,5 @@
+# Migrating from UniqueItemTransferPlugin
+
+Stop ASF, remove the old `UniqueItemTransferPlugin.dll` and its `.deps.json` from the plugin directory, and install `MonkeyTransferPlugin.dll` and its `.deps.json` there. Do not load both versions. Keep `item-whitelist.json` and `command-aliases.json` in that same directory to retain existing data, then restart ASF. Back up these files before moving them to a different directory.
+
+The `unique` command is now `mkt`; `uniqwladd`, `uniqwlist`, `uniqwlremove`, and `uniqwlclear` become `mktwladd`, `mktwlist`, `mktwlremove`, and `mktwlclear`. Alias-management commands similarly use `mktalias` instead of `uniqalias`. The old commands are no longer supported directly. Existing saved aliases targeting the renamed transfer and whitelist commands are translated when loaded and saved in the new form the next time aliases are changed. An existing alias whose name matches a new command is shadowed by that command; list and remove it with the alias manager. `maxedtransfer` is unchanged.
