@@ -76,7 +76,7 @@ public sealed class TransferService {
 			}
 		}
 
-		if (IsKnownCommand(command) && IsHelpRequest(args)) {
+		if (IsKnownCommand(command) && CommandHelp.IsHelpRequest(args)) {
 			return bot.Commands.FormatBotResponse(BuildHelpMessage());
 		}
 
@@ -397,18 +397,6 @@ public sealed class TransferService {
 			return bot.Commands.FormatBotResponse($"Failed to manage command aliases: {exception.Message}");
 		}
 	}
-
-	private static bool IsHelpRequest(IReadOnlyList<string> args) {
-		for (int i = 1; i < args.Count; i++) {
-			if (IsHelpFlag(args[i])) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	private static bool IsHelpFlag(string arg) => arg.Equals("--help", StringComparison.OrdinalIgnoreCase) || arg.Equals("-h", StringComparison.OrdinalIgnoreCase);
 
 	private static string BuildHelpMessage() {
 		StringBuilder response = new();

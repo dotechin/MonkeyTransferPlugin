@@ -4,7 +4,7 @@ using ArchiSteamFarm.Steam;
 namespace MonkeyTransferPlugin.Services;
 
 internal sealed class CommandAliasService {
-	// ASF 7.0.0.11 built-in command names; unknown commands are sent to plugins by ASF.
+	// Keep this list synchronized with AsfCommandListVersion in the project file.
 	private static readonly HashSet<string> AsfCommands = new(StringComparer.OrdinalIgnoreCase) {
 		"2FA", "2FANO", "2FAOK", "ADDLICENCE", "ADDLICENSE", "AL", "ALA", "BALANCE", "BGR", "BGRCLEAR",
 		"ENCRYPT", "EXIT", "FARM", "FB", "FBADD", "FBRM", "FQ", "FQADD", "FQRM", "HASH", "HELP",
@@ -31,6 +31,7 @@ internal sealed class CommandAliasService {
 		!string.IsNullOrEmpty(name) && name.All(static character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
 	internal static bool IsAsfCommand(string command) => AsfCommands.Contains(command);
+	internal static IReadOnlySet<string> AsfCommandNames => AsfCommands;
 
 	internal static bool IsAsfDispatchActive => AsfDispatchActive.Value;
 
@@ -124,14 +125,6 @@ internal sealed class CommandAliasService {
 	}
 
 	private void Save(Dictionary<string, string[]> aliases) {
-		string temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
-		try {
-			File.WriteAllText(temporaryPath, JsonSerializer.Serialize(aliases, JsonPersistence.JsonOptions));
-			File.Move(temporaryPath, path, overwrite: true);
-		} finally {
-			if (File.Exists(temporaryPath)) {
-				File.Delete(temporaryPath);
-			}
-		}
+		JsonPersistence.WriteAtomically(path, JsonSerializer.Serialize(aliases, JsonPersistence.JsonOptions));
 	}
 }

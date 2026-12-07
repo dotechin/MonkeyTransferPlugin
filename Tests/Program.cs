@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ArchiSteamFarm.Steam;
+using MonkeyTransferPlugin.Models;
 using MonkeyTransferPlugin.Services;
 
 string directory = Path.Combine(Path.GetTempPath(), $"unique-alias-tests-{Guid.NewGuid():N}");
@@ -11,6 +12,22 @@ bool IsReserved(string command) => IsPluginTarget(command) || command == "mktali
 CommandAliasService service = new(path, IsTarget, IsReserved);
 
 try {
+	string[] pinnedAsfCommands = [
+		"2FA", "2FANO", "2FAOK", "ADDLICENCE", "ADDLICENSE", "AL", "ALA", "BALANCE", "BGR", "BGRCLEAR",
+		"ENCRYPT", "EXIT", "FARM", "FB", "FBADD", "FBRM", "FQ", "FQADD", "FQRM", "HASH", "HELP",
+		"INPUT", "INVENTORY", "LEVEL", "LOOT", "LOOT%", "LOOT&", "LOOT@", "LOOT^", "MAB", "MABADD",
+		"MABRM", "NICKNAME", "OA", "OWNS", "PAUSE", "PAUSE&", "PAUSE~", "PLAY", "POINTS", "PRIVACY",
+		"R", "REDEEM", "REDEEMPOINTS", "REDEEM^", "RESET", "RESTART", "RESUME", "RL", "RMLICENCE",
+		"RMLICENSE", "RP", "R^", "SA", "START", "STATS", "STATUS", "STOP", "TB", "TBADD", "TBRM",
+		"TRANSFER", "TRANSFER%", "TRANSFER&", "TRANSFER@", "TRANSFER^", "UNPACK", "UPDATE", "UPDATEPLUGINS", "VERSION"
+	];
+	Check(CommandAliasService.AsfCommandNames.SetEquals(pinnedAsfCommands), "ASF aliases must match the pinned ASF built-in command list.");
+	Check(!CommandAliasService.IsAsfCommand("NOTACOMMAND"), "Unsupported ASF commands must not be accepted as built-ins.");
+	Check(!CommandAliasService.IsAsfCommand("mkt"), "Plugin commands are not ASF built-ins.");
+	Check(CommandHelp.IsHelpRequest(["mkt", "--help"]) && CommandHelp.IsHelpRequest(["mkt", "-H"]), "Help flags in the command-level position should be recognized.");
+	Check(!CommandHelp.IsHelpRequest(["mkt", "MAIN", "--help"]) && !CommandHelp.IsHelpRequest(["mkt", "message", "-h"]),
+		"Help flags in trailing arguments or message text must not trigger help.");
+
 	Check(service.Expand(["missing"]) == null, "Unknown alias should not expand.");
 	Check(service.Add("Deposit", ["mkt", "MAIN", "DEPOSIT", "cards"]), "Alias should be created.");
 	Check(!service.Add("deposit", ["mkt"]), "Duplicate names should be case-insensitive.");
@@ -73,11 +90,67 @@ try {
 	Check(File.ReadAllText(path).Contains("\"Bad\""), "Invalid configuration must not be overwritten.");
 	File.WriteAllText(path, "{\"bad\":[\"mktaliasadd\"]}");
 	Expect<JsonException>(() => service.Expand(["bad"]));
+
+	TestWhitelistPersistence(directory);
 	Console.WriteLine("Command alias tests passed.");
 	await WatchTests.RunAsync(directory);
 } finally {
-	File.Delete(path);
-	Directory.Delete(directory);
+	Directory.Delete(directory, recursive: true);
+}
+
+static void TestWhitelistPersistence(string directory) {
+	string whitelistPath = Path.Combine(directory, "item-whitelist.json");
+	List<Exception> loggedExceptions = [];
+	WhitelistService service = new(whitelistPath, loggedExceptions.Add);
+	File.WriteAllText(whitelistPath, """
+		{
+		  "entries": [
+		    { "realAppID": 730, "type": "TradingCard", "classID": 1234567890, "name": "documented" }
+		  ]
+		}
+		""");
+	WhitelistEntry lowerCamelEntry = service.Load().Entries.Single();
+	Check(lowerCamelEntry.RealAppID == 730 && lowerCamelEntry.ClassID == 1234567890 && lowerCamelEntry.Name == "documented",
+		"Documented lower-camel-case whitelist JSON should load.");
+
+	File.WriteAllText(whitelistPath, """
+		{
+		  "Entries": [
+		    { "RealAppID": 753, "Type": "TradingCard", "ClassID": 9876543210, "Name": "legacy" }
+		  ]
+		}
+		""");
+	WhitelistEntry pascalCaseEntry = service.Load().Entries.Single();
+	Check(pascalCaseEntry.RealAppID == 753 && pascalCaseEntry.ClassID == 9876543210 && pascalCaseEntry.Name == "legacy",
+		"Existing PascalCase whitelist JSON should remain compatible.");
+	service.Save(new WhitelistConfiguration { Entries = [pascalCaseEntry] });
+	string savedJson = File.ReadAllText(whitelistPath);
+	Check(savedJson.Contains("\"entries\"") && savedJson.Contains("\"realAppID\"") && savedJson.Contains("\"classID\"") &&
+		service.Load().Entries.Single().ClassID == 9876543210,
+		"Whitelist saves should use the documented format and preserve entries.");
+
+	File.WriteAllText(whitelistPath, """{"Entries":null}""");
+	Check(service.Load().Entries.Count == 0, "A null whitelist entries list should load as an empty configuration.");
+	Check(Directory.GetFiles(directory, "item-whitelist.json.corrupt-*").Length == 1, "A null entries list should be backed up as corrupt.");
+	Check(loggedExceptions.Count == 1 && loggedExceptions[0] is JsonException, "A null entries list should be logged as corrupt JSON.");
+	File.WriteAllText(whitelistPath, """{"entries":[null]}""");
+	Check(service.Load().Entries.Count == 0, "Null whitelist entries should load as an empty configuration.");
+	Check(Directory.GetFiles(directory, "item-whitelist.json.corrupt-*").Length == 2, "A null list element should be backed up as corrupt.");
+	Check(loggedExceptions.Count == 2 && loggedExceptions[1] is JsonException, "A null list element should be logged as invalid JSON.");
+
+	File.WriteAllText(whitelistPath, """{"entries":[]}""");
+	Check(service.Load().Entries.Count == 0, "A valid empty whitelist should remain valid.");
+	service.Save(new WhitelistConfiguration {
+		Entries = [new WhitelistEntry { RealAppID = 440, Type = ArchiSteamFarm.Steam.Data.EAssetType.TradingCard, ClassID = 42 }]
+	});
+	Check(service.RemoveByIndex(1)?.ClassID == 42 && service.Load().Entries.Count == 0,
+		"Whitelist mutations should persist through the atomic write path.");
+
+	string longPath = Path.Combine(directory, new string('w', 230));
+	File.WriteAllText(longPath, "existing whitelist");
+	WhitelistService failingService = new(longPath, loggedExceptions.Add);
+	Expect<IOException>(() => failingService.Save(new WhitelistConfiguration()));
+	Check(File.ReadAllText(longPath) == "existing whitelist", "A failed atomic write must leave the existing whitelist intact.");
 }
 
 static void Check(bool condition, string message) {

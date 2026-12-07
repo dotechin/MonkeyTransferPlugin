@@ -319,14 +319,6 @@ internal sealed class MessageWatchService {
 	}
 
 	private void Save(List<MessageWatch> watches) {
-		string temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
-		try {
-			File.WriteAllText(temporaryPath, JsonSerializer.Serialize(watches, JsonPersistence.JsonOptions));
-			File.Move(temporaryPath, path, overwrite: true);
-		} finally {
-			if (File.Exists(temporaryPath)) {
-				File.Delete(temporaryPath);
-			}
-		}
+		JsonPersistence.WriteAtomically(path, JsonSerializer.Serialize(watches, JsonPersistence.JsonOptions));
 	}
 }
