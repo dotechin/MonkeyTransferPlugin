@@ -14,6 +14,7 @@
     <PackageId>MonkeyTransferPlugin</PackageId>
     <RepositoryUrl>https://github.com/dotechin/MonkeyTransferPlugin</RepositoryUrl>
     <AsfVersion>7.0.0.11</AsfVersion>
+    <AsfCommandListVersion>7.0.0.11</AsfCommandListVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,4 +33,9 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <Target Name="ValidateAsfCommandListVersion" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(AsfVersion)' != '$(AsfCommandListVersion)'"
+           Text="ASF command aliases are pinned to $(AsfCommandListVersion), but ASF references are $(AsfVersion). Update the command list and AsfCommandListVersion together." />
+  </Target>
 </Project>

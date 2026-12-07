@@ -8,11 +8,16 @@ namespace MonkeyTransferPlugin.Services;
 
 public sealed class WhitelistService {
 	private readonly string whitelistPath;
+	private readonly Action<Exception> logWarning;
 	private readonly object whitelistLock = new();
 
-	public WhitelistService(string whitelistPath) {
+	public WhitelistService(string whitelistPath) : this(whitelistPath, static exception => ASF.ArchiLogger.LogGenericWarningException(exception)) { }
+
+	internal WhitelistService(string whitelistPath, Action<Exception> logWarning) {
 		ArgumentException.ThrowIfNullOrEmpty(whitelistPath);
+		ArgumentNullException.ThrowIfNull(logWarning);
 		this.whitelistPath = whitelistPath;
+		this.logWarning = logWarning;
 	}
 
 	public WhitelistConfiguration Load() {
@@ -23,9 +28,10 @@ public sealed class WhitelistService {
 
 	public void Save(WhitelistConfiguration config) {
 		ArgumentNullException.ThrowIfNull(config);
+		ValidateConfiguration(config);
 
 		lock (whitelistLock) {
-			File.WriteAllText(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.JsonOptions));
+			SaveUnsafe(config);
 		}
 	}
 
@@ -59,7 +65,7 @@ public sealed class WhitelistService {
 
 			if (added > 0) {
 				existing.Entries.AddRange(toAdd);
-				File.WriteAllText(whitelistPath, JsonSerializer.Serialize(existing, JsonPersistence.JsonOptions));
+				SaveUnsafe(existing);
 			}
 		}
 
@@ -114,7 +120,7 @@ public sealed class WhitelistService {
 			});
 
 			if ((added > 0) || (removed > 0)) {
-				File.WriteAllText(whitelistPath, JsonSerializer.Serialize(existing, JsonPersistence.JsonOptions));
+				SaveUnsafe(existing);
 			}
 
 			return (added, removed);
@@ -135,7 +141,7 @@ public sealed class WhitelistService {
 
 			WhitelistEntry removed = config.Entries[zeroBasedIndex];
 			config.Entries.RemoveAt(zeroBasedIndex);
-			File.WriteAllText(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.JsonOptions));
+			SaveUnsafe(config);
 
 			return removed;
 		}
@@ -178,7 +184,7 @@ public sealed class WhitelistService {
 				return [];
 			}
 
-			File.WriteAllText(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.JsonOptions));
+			SaveUnsafe(config);
 			removedEntries.Reverse();
 
 			return removedEntries;
@@ -194,7 +200,7 @@ public sealed class WhitelistService {
 			int removed = config.Entries.RemoveAll(e => e.ClassID == classID);
 
 			if (removed > 0) {
-				File.WriteAllText(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.JsonOptions));
+				SaveUnsafe(config);
 			}
 
 			return removed;
@@ -211,7 +217,7 @@ public sealed class WhitelistService {
 
 			if (count > 0) {
 				config.Entries.Clear();
-				File.WriteAllText(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.JsonOptions));
+				SaveUnsafe(config);
 			}
 
 			return count;
@@ -225,19 +231,37 @@ public sealed class WhitelistService {
 
 		try {
 			string whitelistJson = File.ReadAllText(whitelistPath);
-			WhitelistConfiguration? config = JsonSerializer.Deserialize<WhitelistConfiguration>(whitelistJson, JsonPersistence.JsonOptions);
+			WhitelistConfiguration? config = JsonSerializer.Deserialize<WhitelistConfiguration>(whitelistJson, JsonPersistence.WhitelistJsonOptions);
 
 			if (config != null) {
+				if (!HasValidEntries(config)) {
+					throw new JsonException("Whitelist configuration must contain a non-null entries list with no null entries.");
+				}
+
 				return config;
 			}
 
 			throw new JsonException("Whitelist configuration deserialized to null.");
 		} catch (Exception exception) {
-			ASF.ArchiLogger.LogGenericWarningException(exception);
+			logWarning(exception);
 			JsonPersistence.BackupCorruptFile(whitelistPath);
 			return new WhitelistConfiguration();
 		}
 	}
+
+	private void SaveUnsafe(WhitelistConfiguration config) {
+		ValidateConfiguration(config);
+		JsonPersistence.WriteAtomically(whitelistPath, JsonSerializer.Serialize(config, JsonPersistence.WhitelistJsonOptions));
+	}
+
+	private static void ValidateConfiguration(WhitelistConfiguration config) {
+		if (!HasValidEntries(config)) {
+			throw new ArgumentException("Whitelist configuration must contain a non-null entries list with no null entries.", nameof(config));
+		}
+	}
+
+	private static bool HasValidEntries(WhitelistConfiguration config) =>
+		(config.Entries is not null) && !config.Entries.Any(static entry => entry is null);
 
 	private static async Task<List<WhitelistEntry>> LoadEligibleInventoryEntriesAsync(Bot bot, IReadOnlySet<EAssetType> allowedTypes) {
 		Dictionary<AssetMatchKey, WhitelistEntry> entriesByKey = [];
