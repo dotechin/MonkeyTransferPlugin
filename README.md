@@ -26,7 +26,7 @@ All plugin commands require **Master** access.
 | Area | Command | Description |
 |---|---|---|
 | Transfer | `mkt <bot1> <bot2> [modes] [--force]` | Send eligible unique items from one bot to another. |
-| Transfer | `maxedtransfer [BotA] [BotB]` | Send non-foil cards from maxed badges; defaults `BotA` to the bot receiving the command. |
+| Transfer | `maxedtransfer BotA BotB` or `maxedtransfer BotB` | Send non-foil cards from maxed badges; the one-bot form uses the bot receiving the command as the source. |
 | Whitelist | `mktwladd <botname> [modes]` | Add matching tradable inventory items to the whitelist. |
 | Whitelist | `mktwlist [page]` | Browse whitelist entries; also supports `select <index>` and `inventory <botname> [modes]`. |
 | Whitelist | `mktwlist inventory [show\|current\|next\|prev\|apply\|cancel]` | View or manage an active IPC inventory session; `toggle <index>` changes an item's selection. |
@@ -40,7 +40,7 @@ All plugin commands require **Master** access.
 | Message watches | `monkeywatchlist` | List active watches. |
 | Message watches | `monkeywatchcancel <watch-id>` | Cancel a watch. |
 
-See the documentation below for command behavior, examples, and constraints.
+Use `<command> --help` (or `-h`) for command-specific usage and a compact overview. Help flags are recognized only immediately after the command. See the documentation below for behavior, examples, and constraints.
 
 ## Documentation
 

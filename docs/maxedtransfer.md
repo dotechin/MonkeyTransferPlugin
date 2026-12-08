@@ -1,6 +1,6 @@
 # Maxed transfer
 
-## `maxedtransfer [BotA] [BotB]`
+## `maxedtransfer BotA BotB` or `maxedtransfer BotB`
 
 Sends spare trading cards from badges that are already maxed (level 5) from `BotA` to `BotB` in a single trade offer. If `BotA` is omitted, the bot that received the command is used.
 

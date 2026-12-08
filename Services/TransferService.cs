@@ -77,7 +77,7 @@ public sealed class TransferService {
 		}
 
 		if (IsKnownCommand(command) && CommandHelp.IsHelpRequest(args)) {
-			return bot.Commands.FormatBotResponse(BuildHelpMessage());
+			return bot.Commands.FormatBotResponse(CommandHelp.BuildMessage(command));
 		}
 
 		return command switch {
@@ -396,67 +396,6 @@ public sealed class TransferService {
 			ASF.ArchiLogger.LogGenericWarningException(exception);
 			return bot.Commands.FormatBotResponse($"Failed to manage command aliases: {exception.Message}");
 		}
-	}
-
-	private static string BuildHelpMessage() {
-		StringBuilder response = new();
-		response.AppendLine("Available commands:")
-			.AppendLine()
-			.AppendLine("=== Transfer ===")
-			.AppendLine($"  {UniqueCommand} <bot1> <bot2> [modes] [--force]")
-			.AppendLine("    Immediately sends unique-item trade offers. Modes: all (default), cards, bgs, ems, boosters (bps).")
-			.AppendLine("    --force: transfer all eligible items, skipping destination duplicate check.")
-			.AppendLine($"  {MaxedTransferService.MaxedTransferCommand} [BotA] [BotB]")
-			.AppendLine("    Sends non-foil trading cards from level 5 (maxed) badges of BotA (default: this bot) to BotB in one trade offer. ASF bots only.")
-			.AppendLine()
-			.AppendLine("=== Command aliases (Master only) ===")
-			.AppendLine($"  {AliasAddCommand} <alias> <ASF or plugin command> [arguments]")
-			.AppendLine("    Create a shortcut; arguments supplied when running it are appended.")
-			.AppendLine($"  {AliasListCommand}")
-			.AppendLine($"  {AliasRemoveCommand} <alias>")
-			.AppendLine()
-			.AppendLine("=== Steam message watches (Master only) ===")
-			.AppendLine($"  {WatchCommand} <bot> <recipient-steamid64> <notify-steamid64> <minutes> <keyword,keyword> <message...>")
-			.AppendLine($"  {WatchRepeatCommand} <bot> <recipient-steamid64> <notify-steamid64> <interval-minutes> <timeout-minutes> <pattern> <gt|gte|eq|ne|lt|lte> <number> <message...>")
-			.AppendLine($"  {WatchListCommand}")
-			.AppendLine($"  {WatchCancelCommand} <watch-id>")
-			.AppendLine()
-			.AppendLine("=== Whitelist Manager ===")
-			.AppendLine($"  {WlAddCommand} <botname> [modes]")
-			.AppendLine("    Scan a bot's inventory and bulk-add all matching tradable items to the whitelist.")
-			.AppendLine($"  {WlListCommand}")
-			.AppendLine("    Console: interactive browser — Up/Down moves cursor, Space selects/deselects,")
-			.AppendLine("      Enter/D/Delete removes selected entries (Y/N confirm), Esc/Q quits.")
-			.AppendLine("    IPC/chat: auto-advance paging — each call advances to the next page, wrapping at the end.")
-			.AppendLine($"  {WlListCommand} <page>")
-			.AppendLine("    Jump to the specified page number (clamped to last page).")
-			.AppendLine($"  {WlListCommand} select <index>")
-			.AppendLine("    Show full details for the whitelist entry at <index>.")
-			.AppendLine($"  {WlListCommand} inventory <botname> [modes]")
-			.AppendLine("    Console: interactive inventory checklist — [x]=will be whitelisted, [ ]=will be removed,")
-			.AppendLine("      Enter adds/removes the focused item; Esc exits.")
-			.AppendLine("    IPC/chat: starts a per-caller stateful session (5 min inactivity timeout).")
-			.AppendLine("      Replaces any prior session for that caller. Use inventory sub-commands below to manage it.")
-			.AppendLine($"  {WlListCommand} inventory show  (or: current)")
-			.AppendLine("    Re-display the current page of the active IPC inventory session.")
-			.AppendLine($"  {WlListCommand} inventory next / prev")
-			.AppendLine("    Navigate pages of the active IPC inventory session.")
-			.AppendLine($"  {WlListCommand} inventory toggle <index>")
-			.AppendLine("    Toggle the whitelist state for the item at <index> (global 1-based index shown in session pages).")
-			.AppendLine($"  {WlListCommand} inventory apply")
-			.AppendLine("    Write the current selection to item-whitelist.json. Session remains active for further edits.")
-			.AppendLine($"  {WlListCommand} inventory cancel")
-			.AppendLine("    Discard the active IPC inventory session without making any changes.")
-			.AppendLine($"  {WlRemoveCommand} <index>")
-			.AppendLine($"    Remove the whitelist entry at the given 1-based index (as shown in {WlListCommand}).")
-			.AppendLine($"  {WlRemoveCommand} <classID>")
-			.AppendLine("    Remove all whitelist entries matching the given 64-bit ClassID.")
-			.AppendLine($"  {WlClearCommand}")
-			.AppendLine("    Show entry count and prompt to confirm with --confirm.")
-			.AppendLine($"  {WlClearCommand} --confirm")
-			.Append("    Permanently remove all whitelist entries.");
-
-		return response.ToString();
 	}
 
 	private static (bool Force, List<string> Modes) ParseArguments(IEnumerable<string> rawArguments) {

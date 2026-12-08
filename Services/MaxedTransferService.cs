@@ -24,7 +24,7 @@ public sealed class MaxedTransferService {
 		}
 
 		if (args.Count is < 2 or > 3) {
-			return requestingBot.Commands.FormatBotResponse($"Usage: {MaxedTransferCommand} [BotA] BotB");
+			return requestingBot.Commands.FormatBotResponse($"Usage: {MaxedTransferCommand} BotA BotB or {MaxedTransferCommand} BotB");
 		}
 
 		Bot? sourceBot = args.Count == 3 ? Bot.GetBot(args[1]) : requestingBot;
