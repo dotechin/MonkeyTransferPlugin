@@ -2,7 +2,7 @@
 
 The whitelist protects matching non-booster items from transfer, even if they match transfer filters. Items listed in `item-whitelist.json` are skipped before transfer batches are built. Booster packs are not filtered by the whitelist.
 
-All whitelist commands require **Master** access. Use `--help` or `-h` with any command to print the full command list.
+All whitelist commands require **Master** access. Use `--help` or `-h` immediately after a command to see its usage and a compact command overview.
 
 ## Command reference
 

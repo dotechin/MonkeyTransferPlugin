@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 using ArchiSteamFarm.Steam;
 using MonkeyTransferPlugin.Models;
 using MonkeyTransferPlugin.Services;
@@ -27,6 +28,26 @@ try {
 	Check(CommandHelp.IsHelpRequest(["mkt", "--help"]) && CommandHelp.IsHelpRequest(["mkt", "-H"]), "Help flags in the command-level position should be recognized.");
 	Check(!CommandHelp.IsHelpRequest(["mkt", "MAIN", "--help"]) && !CommandHelp.IsHelpRequest(["mkt", "message", "-h"]),
 		"Help flags in trailing arguments or message text must not trigger help.");
+
+	string[] pluginCommands = [
+		"mkt", "maxedtransfer", "mktwladd", "mktwlist", "mktwlremove", "mktwlclear",
+		"mktaliasadd", "mktaliaslist", "mktaliasremove", "monkeywatch", "monkeywatchrepeat",
+		"monkeywatchlist", "monkeywatchcancel"
+	];
+	foreach (string pluginCommand in pluginCommands) {
+		string help = CommandHelp.BuildMessage(pluginCommand.ToUpperInvariant());
+		Check(help.StartsWith($"Usage: {pluginCommand}", StringComparison.Ordinal), $"Help should start with usage for {pluginCommand}.");
+		Check(pluginCommands.All(name => help.Contains($"\n{name} |", StringComparison.Ordinal)),
+			$"Help for {pluginCommand} should include the complete command overview.");
+		Check(Encoding.UTF8.GetByteCount(help) <= 1500, $"Help for {pluginCommand} should remain compact for Steam chat.");
+	}
+	Check(CommandHelp.BuildMessage("mktwlist").Contains("toggle <index>|apply|cancel", StringComparison.Ordinal),
+		"Whitelist list help should include inventory session operations.");
+	Check(CommandHelp.BuildMessage("maxedtransfer").StartsWith("Usage: maxedtransfer BotA BotB or maxedtransfer BotB", StringComparison.Ordinal),
+		"Maxed transfer help should show both accepted argument forms.");
+	Check(CommandHelp.BuildMessage("monkeywatchrepeat").Contains("<pattern> <gt|gte|eq|ne|lt|lte> <number>", StringComparison.Ordinal),
+		"Recurring watch help should include comparison arguments.");
+	Expect<ArgumentOutOfRangeException>(() => CommandHelp.BuildMessage("notacommand"));
 
 	Check(service.Expand(["missing"]) == null, "Unknown alias should not expand.");
 	Check(service.Add("Deposit", ["mkt", "MAIN", "DEPOSIT", "cards"]), "Alias should be created.");

@@ -1,6 +1,6 @@
 # Main commands
 
-Run any plugin command with `--help` to print the full command list with short descriptions.
+Run any plugin command with `--help` or `-h` immediately after its name to see its usage and a compact command overview.
 
 ## `mkt <bot1> <bot2> [modes] [--force]`
 
