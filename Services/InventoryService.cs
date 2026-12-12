@@ -39,7 +39,7 @@ public sealed class InventoryService {
 		return invalidModes.Count == 0;
 	}
 
-	public async Task<InventorySelectionResult> GetUniqueItemsToTransferAsync(Bot sourceBot, Bot targetBot, IReadOnlySet<EAssetType> allowedTypes, IReadOnlySet<AssetMatchKey> whitelistedItems, bool force) {
+	public async Task<InventorySelectionResult> GetUniqueItemsToTransferAsync(Bot sourceBot, Bot targetBot, IReadOnlySet<EAssetType> allowedTypes, IReadOnlySet<AssetMatchKey> whitelistedItems, bool force, uint? gameAppID = null) {
 		ArgumentNullException.ThrowIfNull(sourceBot);
 		ArgumentNullException.ThrowIfNull(targetBot);
 		ArgumentNullException.ThrowIfNull(allowedTypes);
@@ -49,7 +49,7 @@ public sealed class InventoryService {
 
 		if (!force && (allowedTypes.Count != 1 || !allowedTypes.Contains(EAssetType.BoosterPack))) {
 			await foreach (Asset asset in targetBot.ArchiHandler.GetMyInventoryAsync(Asset.SteamAppID, Asset.SteamCommunityContextID)) {
-				if (!IsEligibleAsset(asset, allowedTypes, requireTradable: false)) {
+				if (!IsEligibleAsset(asset, allowedTypes, requireTradable: false, gameAppID: gameAppID)) {
 					continue;
 				}
 
@@ -62,7 +62,7 @@ public sealed class InventoryService {
 		List<Asset> uniqueItems = [];
 
 		await foreach (Asset asset in sourceBot.ArchiHandler.GetMyInventoryAsync(Asset.SteamAppID, Asset.SteamCommunityContextID, tradableOnly: true)) {
-			if (!IsEligibleAsset(asset, allowedTypes, requireTradable: true)) {
+			if (!IsEligibleAsset(asset, allowedTypes, requireTradable: true, gameAppID: gameAppID)) {
 				continue;
 			}
 
@@ -100,7 +100,7 @@ public sealed class InventoryService {
 		};
 	}
 
-	private static bool IsEligibleAsset(Asset asset, IReadOnlySet<EAssetType> allowedTypes, bool requireTradable) {
+	private static bool IsEligibleAsset(Asset asset, IReadOnlySet<EAssetType> allowedTypes, bool requireTradable, uint? gameAppID = null) {
 		ArgumentNullException.ThrowIfNull(asset);
 		ArgumentNullException.ThrowIfNull(allowedTypes);
 
@@ -109,6 +109,7 @@ public sealed class InventoryService {
 			(!requireTradable || asset.Tradable) &&
 			!asset.IsSteamPointsShopItem &&
 			(asset.RealAppID != 0) &&
+			(!gameAppID.HasValue || (asset.RealAppID == gameAppID.Value)) &&
 			allowedTypes.Contains(asset.Type);
 	}
 }
