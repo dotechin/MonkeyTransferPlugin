@@ -26,7 +26,7 @@ All plugin commands require **Master** access.
 
 | Area | Command | Description |
 |---|---|---|
-| Transfer | `mkt <bot1> <bot2> [gameID] [modes] [--force|-f]` | Send eligible unique items from one bot to another. |
+| Transfer | `mkt <bot1> <bot2> [gameID] [modes] [--force\|-f]` | Send eligible unique items from one bot to another. |
 | Transfer | `maxedtransfer BotA BotB` or `maxedtransfer BotB` | Send non-foil cards from maxed badges; the one-bot form uses the bot receiving the command as the source. |
 | Whitelist | `mktwladd <botname> [modes]` | Add matching tradable inventory items to the whitelist. |
 | Whitelist | `mktwlist [page]` | Browse whitelist entries; also supports `select <index>` and `inventory <botname> [modes]`. |
