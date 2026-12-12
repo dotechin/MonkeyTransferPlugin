@@ -6,6 +6,7 @@ All notable changes to MonkeyTransferPlugin will be documented here.
 
 ### Added
 - Added Master-only Steam message watches with keyword matching, persistent timeouts, cancellation, console logging and Steam notifications.
+- Added an optional Steam game ID filter to `mkt` and the `-f` shortcut for `--force`.
 
 ### Changed
 - Renamed the repository and plugin identity from UniqueItemTransferPlugin to MonkeyTransferPlugin. Replace the old DLL when upgrading; existing whitelist and alias files remain compatible.

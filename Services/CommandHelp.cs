@@ -8,9 +8,10 @@ internal static class CommandHelp {
 	internal static string BuildMessage(string command) {
 		string details = command.ToLowerInvariant() switch {
 			"mkt" => """
-				Usage: mkt <bot1> <bot2> [modes] [--force]
+				Usage: mkt <bot1> <bot2> [gameID] [modes] [--force|-f]
 				Send unique items between connected ASF bots. Modes: all (default), cards, bgs, ems, boosters (bps).
-				--force skips the destination ownership check. Booster packs always skip it and the whitelist.
+				gameID filters items by their Steam game ID; modes can be combined with commas.
+				--force or -f skips the destination ownership check. Booster packs always skip it and the whitelist.
 				""",
 			"maxedtransfer" => """
 				Usage: maxedtransfer BotA BotB or maxedtransfer BotB

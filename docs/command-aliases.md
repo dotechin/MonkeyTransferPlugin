@@ -11,13 +11,14 @@ Create, list, and remove aliases with **Master** access:
 ```text
 mktaliasadd deposit mkt MAIN DEPOSIT cards
 deposit --force
+deposit -f
 mktaliasadd check status MAIN
 check
 mktaliaslist
 mktaliasremove deposit
 ```
 
-`deposit --force` runs `mkt MAIN DEPOSIT cards --force`; `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer, whitelist and message-watch commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
+`deposit --force` runs `mkt MAIN DEPOSIT cards --force`; `deposit -f` runs the same transfer using the short force flag. `check` runs ASF's `status MAIN`. Arguments supplied when invoking an alias are appended to its saved arguments, not substituted for them. Aliases can target ASF 7.0.0.11 built-in commands or this plugin's transfer, whitelist and message-watch commands, but not other plugins, another alias, or an alias-management command. Target commands retain their normal access checks and caller identity.
 
 Names are case-insensitive and may contain only ASCII letters, digits, and underscores. ASF and plugin command names are reserved; avoid names used by other plugins, which may handle a command before this plugin sees it. Existing aliases that conflict with ASF commands can still be listed and removed, but ASF may handle those names before this plugin sees them. Existing aliases must be removed before replacing them. ASF commands are parsed by ASF, so their arguments follow ASF's whitespace parsing rules.
 

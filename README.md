@@ -6,7 +6,8 @@ MonkeyTransferPlugin is an ArchiSteamFarm plugin that transfers eligible Steam C
 
 - Transfers only items the destination bot does **not** already own for cards, backgrounds, and emoticons
 - Transfers booster packs without checking whether the destination bot already owns matching packs
-- Optional `--force` mode to transfer all eligible source items
+- Filters transfers by Steam game ID and item type
+- Optional `--force` or `-f` mode to transfer all eligible source items without checking destination ownership
 - Supports item-type filters for:
   - `cards`
   - `backgrounds (bgs)`
@@ -25,7 +26,7 @@ All plugin commands require **Master** access.
 
 | Area | Command | Description |
 |---|---|---|
-| Transfer | `mkt <bot1> <bot2> [modes] [--force]` | Send eligible unique items from one bot to another. |
+| Transfer | `mkt <bot1> <bot2> [gameID] [modes] [--force|-f]` | Send eligible unique items from one bot to another. |
 | Transfer | `maxedtransfer BotA BotB` or `maxedtransfer BotB` | Send non-foil cards from maxed badges; the one-bot form uses the bot receiving the command as the source. |
 | Whitelist | `mktwladd <botname> [modes]` | Add matching tradable inventory items to the whitelist. |
 | Whitelist | `mktwlist [page]` | Browse whitelist entries; also supports `select <index>` and `inventory <botname> [modes]`. |

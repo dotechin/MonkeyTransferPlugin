@@ -99,7 +99,7 @@ public sealed class TransferService {
 		}
 
 		if (args.Count < 3) {
-			return requestingBot.Commands.FormatBotResponse($"Usage: {UniqueCommand} <bot1> <bot2> [modes] [--force]");
+			return requestingBot.Commands.FormatBotResponse($"Usage: {UniqueCommand} <bot1> <bot2> [gameID] [modes] [--force|-f]");
 		}
 
 		if (!TryGetBot(args[1], out Bot? sourceBot) || (sourceBot == null) || !TryGetBot(args[2], out Bot? targetBot) || (targetBot == null)) {
@@ -114,7 +114,11 @@ public sealed class TransferService {
 			return requestingBot.Commands.FormatBotResponse("Both bots must be connected and logged on before transferring items.");
 		}
 
-		(bool force, List<string> modeTokens) = ParseArguments(args.Skip(3));
+		(bool force, uint? gameAppID, List<string> modeTokens, bool invalidGameAppID) = ParseArguments(args.Skip(3));
+
+		if (invalidGameAppID) {
+			return requestingBot.Commands.FormatBotResponse("Specify at most one non-zero game ID.");
+		}
 
 		if (!inventoryService.TryResolveModes(modeTokens, out HashSet<ArchiSteamFarm.Steam.Data.EAssetType> allowedTypes, out List<string> normalizedModes, out List<string> invalidModes)) {
 			return requestingBot.Commands.FormatBotResponse($"Unsupported modes: {string.Join(", ", invalidModes)}. Supported modes: all, cards, bgs, ems, boosters (bps).");
@@ -124,7 +128,7 @@ public sealed class TransferService {
 		InventorySelectionResult selectionResult;
 
 		try {
-			selectionResult = await inventoryService.GetUniqueItemsToTransferAsync(sourceBot, targetBot, allowedTypes, whitelistedItems, force).ConfigureAwait(false);
+			selectionResult = await inventoryService.GetUniqueItemsToTransferAsync(sourceBot, targetBot, allowedTypes, whitelistedItems, force, gameAppID).ConfigureAwait(false);
 		} catch (Exception exception) {
 			sourceBot.ArchiLogger.LogGenericWarningException(exception);
 			return requestingBot.Commands.FormatBotResponse($"Failed to inspect inventories: {exception.Message}");
@@ -134,7 +138,8 @@ public sealed class TransferService {
 
 		if (uniqueItems.Count == 0) {
 			string whitelistSuffix = selectionResult.WhitelistedUniqueItemCount > 0 ? $" Whitelisted unique items skipped: {selectionResult.WhitelistedUniqueItemCount}." : string.Empty;
-			return requestingBot.Commands.FormatBotResponse($"No unique tradable items found for {sourceBot.BotName} -> {targetBot.BotName} using modes: {string.Join(", ", normalizedModes)}.{whitelistSuffix}");
+			string gameAppIDLabel = gameAppID.HasValue ? $" for game ID {gameAppID.Value}" : string.Empty;
+			return requestingBot.Commands.FormatBotResponse($"No unique tradable items found for {sourceBot.BotName} -> {targetBot.BotName}{gameAppIDLabel} using modes: {string.Join(", ", normalizedModes)}.{whitelistSuffix}");
 		}
 
 		TransferRequest request = new() {
@@ -398,22 +403,32 @@ public sealed class TransferService {
 		}
 	}
 
-	private static (bool Force, List<string> Modes) ParseArguments(IEnumerable<string> rawArguments) {
+	private static (bool Force, uint? GameAppID, List<string> Modes, bool InvalidGameAppID) ParseArguments(IEnumerable<string> rawArguments) {
 		bool force = false;
+		uint? gameAppID = null;
+		bool invalidGameAppID = false;
 		List<string> modes = [];
 
 		foreach (string argument in rawArguments) {
 			switch (argument.ToLowerInvariant()) {
-				case "--force":
+				case "--force" or "-f":
 					force = true;
 					break;
 				default:
-					modes.Add(argument);
+					if (uint.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out uint parsedGameAppID)) {
+						if ((parsedGameAppID == 0) || gameAppID.HasValue) {
+							invalidGameAppID = true;
+						} else {
+							gameAppID = parsedGameAppID;
+						}
+					} else {
+						modes.Add(argument);
+					}
 					break;
 			}
 		}
 
-		return (force, modes);
+		return (force, gameAppID, modes, invalidGameAppID);
 	}
 
 	private static bool TryGetBot(string botName, out Bot? bot) {

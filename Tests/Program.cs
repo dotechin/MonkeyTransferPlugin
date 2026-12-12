@@ -43,6 +43,8 @@ try {
 	}
 	Check(CommandHelp.BuildMessage("mktwlist").Contains("toggle <index>|apply|cancel", StringComparison.Ordinal),
 		"Whitelist list help should include inventory session operations.");
+	Check(CommandHelp.BuildMessage("mkt").Contains("[gameID] [modes] [--force|-f]", StringComparison.Ordinal),
+		"mkt help should document game ID filtering and the short force flag.");
 	Check(CommandHelp.BuildMessage("maxedtransfer").StartsWith("Usage: maxedtransfer BotA BotB or maxedtransfer BotB", StringComparison.Ordinal),
 		"Maxed transfer help should show both accepted argument forms.");
 	Check(CommandHelp.BuildMessage("monkeywatchrepeat").Contains("<pattern> <gt|gte|eq|ne|lt|lte> <number>", StringComparison.Ordinal),
